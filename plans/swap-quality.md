@@ -17,12 +17,12 @@ Many unhealthy receipt items get no swap. The suspected cause was price, but exp
 
 ## Phases
 
-### Phase 0 — Setup
+### [x] Phase 0 — Setup
 - Goal: project CLAUDE.md with commands (`npm test`, `npm run typecheck`, `npm run dev`, `npm run smoke:plan`), Active plan and Stack (TS workspaces shared/server/web, Vite+React, Vitest, Kroger + FDC APIs).
 - Files: `CLAUDE.md`, `plans/swap-quality.md`.
 - Done when: test + typecheck pass on clean master.
 
-### Phase 1 — "Automatic" price setting
+### [ ] Phase 1 — "Automatic" price setting
 - Engine: `PlanInput.maxExtraSpendCents: number | null` (`shared/engine.ts:107`). Pass `Infinity` to `chooseBestSet` when it is null, and add a cost tiebreak in `better()`. When the budget is null, `over_budget` never fires.
 - Server: `server/src/service.ts:312` accepts `null` and still rejects negatives and non-integers.
 - Web: Automatic toggle in `web/src/components/BudgetControl.tsx` (slider disabled when it is on). `App.tsx:84` state is `number | null`, defaults to null and is loaded from and saved to localStorage, next to the helpers in `web/src/storage.ts`. Request at `App.tsx:296`.
@@ -31,25 +31,25 @@ Many unhealthy receipt items get no swap. The suspected cause was price, but exp
 - Tests: extend `shared/engine.test.ts`, `server/test/app.test.ts`, `BudgetControl.test.tsx`, `ResultsScreen.test.tsx`, `storage.test.ts` and `display.test.ts`.
 - Done when: tests and typecheck pass. In `npm run dev`, Automatic is the default, survives a reload, and an expensive swap that was `over_budget` at $0 now appears.
 
-### Phase 2 — Measure why swaps fail
+### [ ] Phase 2 — Measure why swaps fail
 - Add `docs/unhealthy-list.txt`, about 25 typical unhealthy items (candy, cookies, ice cream, chips, soda, frozen pizza, deli meat, sweetened cereal, chocolate milk, buns, cheese crackers…), in the same format as the demo list.
 - `scripts/smoke-plan.ts`: add `--list <file>` and `--budget auto|<cents>` flags. Print a summary that counts outcome codes, counts candidate rejection reasons, and lists items with no group. The script already prints the raw counts.
 - Record the baseline in `plans/swap-quality-baseline.md`.
 - Done when: the baseline table exists and the top causes are ranked.
 
-### Phase 3 — Sugar fallback + higher limits
+### [ ] Phase 3 — Sugar fallback + higher limits
 - Added sugar → total-sugar fallback, with an `estimated` flag on the goal value (engine `prepare`/goal lookup, around `engine.ts:362-447`). Show "est." in the UI.
 - `MAX_SWAPS = 5`. Rewrite `chooseBestSet` as best per item → top 5 by `compareSingle` → drop the lowest-impact options until the cost fits the budget (when one is set).
 - `perTerm` 25 in `service.ts:255`.
 - Tests: fallback cases, 5-swap selection, budget trimming.
 - Done when: tests pass, and a smoke rerun shows fewer `goal_nutrient_unknown` and `not_selected` outcomes than the baseline.
 
-### Phase 4 — More groups + looser exclusions
+### [ ] Phase 4 — More groups + looser exclusions
 - Based on the Phase 2 data: add groups to `shared/swapGroups.ts` (likely candy, cookies, ice cream, frozen pizza, deli/lunch meat, sweetened cereal split, snacks). Relax the excludes that block common items (chocolate milk, buns/rolls, cheese crackers) or give them their own groups.
 - Tests: a group-match table test for each new pattern, plus no-regression on the existing groups.
 - Done when: a smoke rerun drops the "not in any curated swap group" count to near zero and raises the swapped count against the baseline.
 
-### Phase 5 — Polish
+### [ ] Phase 5 — Polish
 - Rerun both lists and add the before/after numbers to `plans/swap-quality-baseline.md`. Update the README and DECISIONS. Review the explanation text for the new outcomes.
 - Done when: all tests pass and the before/after numbers are recorded. Deploy only when the user runs /deploy.
 
@@ -67,3 +67,8 @@ Many unhealthy receipt items get no swap. The suspected cause was price, but exp
 - Tiebreak: exact impact equality, or within ±x%?
 - Show the total extra cost when Automatic is on? (assumed yes)
 - Will the user supply real failing items to add to the unhealthy list?
+
+## Later
+
+## Progress log
+- 2026-12-18 Phase 0: CLAUDE.md commands/stack filled; checkboxes + log added to plan. Baseline green: 300 tests, typecheck clean. Next: Phase 1 Automatic price.
