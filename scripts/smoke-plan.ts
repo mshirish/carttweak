@@ -1,8 +1,10 @@
 /**
- * Live smoke test: POST /api/plan with the 20-item list in docs/demo-list.txt.
+ * Live smoke test: POST /api/plan with a shopping list (default docs/demo-list.txt).
  *   npm run smoke:plan
- * Goal more_fiber, secondary less_sodium, budget $2.00. Items tagged [lock] are
- * locked; [vague] items go in as typed (the server must not guess them).
+ *   npm run smoke:plan -- --list docs/unhealthy-list.txt --budget auto --goal less_added_sugar
+ * Defaults: goal more_fiber, secondary less_sodium, budget $2.00 (`--budget auto` = no limit).
+ * Ends with a coverage summary (outcome codes, rejection reasons, items with no swap group).
+ * Items tagged [lock] are locked; [vague] items go in as typed (the server must not guess them).
  * Branch: DEMO_LOCATION_ID, else first store near DEMO_ZIP, else the list header's locationId.
  * Starts the server if it is not already running (and stops it afterwards).
  */
@@ -11,6 +13,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
+import { GOALS } from '@carttweak/shared';
+import { budgetText, formatCoverage, parseSmokeArgs, summarizeCoverage } from './lib/smoke-summary';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 dotenv.config({ path: path.join(root, '.env'), quiet: true } as any);
@@ -75,7 +79,13 @@ async function json(method: string, url: string, body?: unknown) {
 const dollars = (c: number | null | undefined) => (c == null ? '-' : `${c < 0 ? '-' : '+'}$${(Math.abs(c) / 100).toFixed(2)}`);
 
 async function main() {
-  const { items, headerLocationId } = parseList(path.join(root, 'docs', 'demo-list.txt'));
+  const args = parseSmokeArgs(process.argv.slice(2));
+  const listPath = path.resolve(root, args.list);
+  const listName = path.relative(root, listPath).replace(/\\/g, '/');
+  const { items, headerLocationId } = parseList(listPath);
+  if (!items.length) throw new Error(`no items in ${listName}`);
+  const goalKey = GOALS[args.goal].nutrient;
+  const secKey = GOALS[args.secondary].nutrient;
   const child = await ensureServer();
   try {
     let locationId = process.env.DEMO_LOCATION_ID?.trim() || '';
@@ -87,7 +97,7 @@ async function main() {
     }
     if (!locationId && headerLocationId) {
       locationId = headerLocationId;
-      how = 'docs/demo-list.txt header (DEMO_LOCATION_ID and DEMO_ZIP are empty)';
+      how = `${listName} header (DEMO_LOCATION_ID and DEMO_ZIP are empty)`;
     }
     if (!locationId) throw new Error('no location: set DEMO_LOCATION_ID or DEMO_ZIP');
 
@@ -96,32 +106,33 @@ async function main() {
     const res = await json('POST', '/api/plan', {
       locationId,
       items: items.map((i) => ({ id: i.id, query: i.query, quantity: i.quantity })),
-      goals: { primary: 'more_fiber', secondary: 'less_sodium' },
+      goals: { primary: args.goal, secondary: args.secondary },
       locks,
-      budget: { maxExtraSpendCents: 200 },
+      budget: { maxExtraSpendCents: args.budgetCents },
     });
     const secs = ((Date.now() - t0) / 1000).toFixed(1);
     const plan = res.plan;
 
     console.log(`\n=== CartTweak smoke plan ===`);
     console.log(`Branch: ${res.branch.name} (${res.branch.locationId}), ${res.branch.address}  [via ${how}]`);
-    console.log(`Goal: more_fiber | secondary: less_sodium | budget: $2.00 | locked: ${locks.length} | items: ${items.length} | ${secs}s`);
+    console.log(`List: ${listName}`);
+    console.log(`Goal: ${args.goal} | secondary: ${args.secondary} | budget: ${budgetText(args.budgetCents)} | locked: ${locks.length} | items: ${items.length} | ${secs}s`);
     console.log(`Contains sample data: ${res.containsSample}`);
 
     console.log(`\n--- Swaps chosen (${plan.swaps.length}) ---`);
     if (!plan.swaps.length) console.log('  none');
     for (const s of plan.swaps) {
-      const fiber = s.nutrients.find((n: any) => n.key === 'fiber_g');
-      const sodium = s.nutrients.find((n: any) => n.key === 'sodium_mg');
+      const prim = s.nutrients.find((n: any) => n.key === goalKey);
+      const sec = s.nutrients.find((n: any) => n.key === secKey);
       console.log(`  [${s.itemId}] ${s.original.description} (${s.original.sizeLabel}) -> ${s.replacement.description} (${s.replacement.sizeLabel})`);
       console.log(
-        `      fiber/100${s.basis}: ${fiber.original?.toFixed(2)} -> ${fiber.replacement?.toFixed(2)} (+${s.goal.improvementPer100.toFixed(2)}), trip ${s.goal.tripImpact == null ? "unknown (per-100 only)" : "+" + s.goal.tripImpact.toFixed(1) + " g"} | ` +
-          `sodium/100${s.basis}: ${sodium.original?.toFixed(0) ?? '?'} -> ${sodium.replacement?.toFixed(0) ?? '?'} | ` +
+        `      ${goalKey}/100${s.basis}: ${prim?.original?.toFixed(2) ?? '?'} -> ${prim?.replacement?.toFixed(2) ?? '?'} (+${s.goal.improvementPer100.toFixed(2)}), trip ${s.goal.tripImpact == null ? 'unknown (per-100 only)' : '+' + s.goal.tripImpact.toFixed(1)} | ` +
+          `${secKey}/100${s.basis}: ${sec?.original?.toFixed(1) ?? '?'} -> ${sec?.replacement?.toFixed(1) ?? '?'} | ` +
           `${s.packagesNeeded} pkg | regular ${dollars(s.cost.regular.differenceCents)}${s.cost.promo ? ` | promo line ${dollars(s.cost.promo.differenceCents)}` : ''}`,
       );
       for (const f of s.flags) console.log(`      flag ${f.code}: ${f.detail}`);
     }
-    if (plan.combined) console.log(`  combined: ${dollars(plan.combined.differenceCents)} regular, +${plan.combined.tripImpact.toFixed(1)} g fiber across the trip`);
+    if (plan.combined) console.log(`  combined: ${dollars(plan.combined.differenceCents)} regular, +${plan.combined.tripImpact.toFixed(1)} ${goalKey} improvement across the trip`);
 
     console.log(`\n--- Plain English ---`);
     for (const l of res.explanations) console.log(`  * ${l}`);
@@ -160,6 +171,9 @@ async function main() {
     console.log(`  candidate rejection reasons: ${JSON.stringify(st.candidateReasonCounts)}`);
     console.log(`  outcome codes: ${JSON.stringify(plan.itemOutcomes.reduce((m: any, o: any) => ((m[o.code] = (m[o.code] ?? 0) + 1), m), {}))}`);
     console.log(`  cache this request: ${JSON.stringify(res.cache)}`);
+
+    console.log(`\n--- Coverage summary (${listName}, ${args.goal}, ${budgetText(args.budgetCents)}) ---`);
+    console.log(formatCoverage(summarizeCoverage(plan.itemOutcomes, st.candidateReasonCounts)));
   } finally {
     child?.kill();
   }

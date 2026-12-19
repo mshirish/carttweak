@@ -9,25 +9,36 @@ export function clampBudget(cents: number): number {
   return Math.min(BUDGET_MAX_CENTS, Math.max(0, Math.round(cents)));
 }
 
-export function BudgetControl({ cents, onChange }: { cents: number; onChange: (cents: number) => void }) {
-  const [text, setText] = useState((cents / 100).toFixed(2));
+export const DEFAULT_LIMIT_CENTS = 200;
+
+/** cents = null means Automatic: no spend limit. */
+export function BudgetControl({ cents, onChange }: { cents: number | null; onChange: (cents: number | null) => void }) {
+  const auto = cents == null;
+  // last $ limit, restored when Automatic is turned off
+  const lastLimit = useRef(cents ?? DEFAULT_LIMIT_CENTS);
+  if (cents != null) lastLimit.current = cents;
+  const shown = cents ?? lastLimit.current;
+  const [text, setText] = useState((shown / 100).toFixed(2));
   const editing = useRef(false);
   // mirror slider changes into the box, but never rewrite what the shopper is typing
   useEffect(() => {
-    if (!editing.current) setText((cents / 100).toFixed(2));
-  }, [cents]);
+    if (!editing.current) setText((shown / 100).toFixed(2));
+  }, [shown]);
   const commit = (s: string) => {
     const v = Number(s.replace(/^\$/, ''));
     if (s.trim() === '' || !Number.isFinite(v)) {
-      setText((cents / 100).toFixed(2));
+      setText((shown / 100).toFixed(2));
       return;
     }
     onChange(clampBudget(v * 100));
   };
   return (
     <div>
+      <label className="budget-auto">
+        <input type="checkbox" checked={auto} onChange={(e) => onChange(e.target.checked ? null : lastLimit.current)} /> Automatic (no limit)
+      </label>
       <div className="budget-value num" aria-live="polite">
-        ${(cents / 100).toFixed(2)}
+        {auto ? 'No limit' : `$${(shown / 100).toFixed(2)}`}
       </div>
       <div className="budget">
         <input
@@ -35,7 +46,8 @@ export function BudgetControl({ cents, onChange }: { cents: number; onChange: (c
           min={0}
           max={BUDGET_MAX_CENTS}
           step={BUDGET_STEP_CENTS}
-          value={cents}
+          value={shown}
+          disabled={auto}
           aria-label="Maximum extra spend for the whole trip"
           onChange={(e) => onChange(clampBudget(Number(e.target.value)))}
         />
@@ -46,6 +58,7 @@ export function BudgetControl({ cents, onChange }: { cents: number; onChange: (c
           max={10}
           step={0.25}
           aria-label="Maximum extra spend in dollars"
+          disabled={auto}
           value={text}
           onChange={(e) => {
             // commit valid values as you type, so tapping "Find swaps" next never races a blur
@@ -65,7 +78,11 @@ export function BudgetControl({ cents, onChange }: { cents: number; onChange: (c
           }}
         />
       </div>
-      <p className="help">$0 means only swaps that cost the same or save money.</p>
+      <p className="help">
+        {auto
+          ? 'Picks the healthiest swaps whatever they cost; when two are equally good, the cheaper one wins. The price difference is always shown.'
+          : '$0 means only swaps that cost the same or save money.'}
+      </p>
     </div>
   );
 }

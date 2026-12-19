@@ -40,7 +40,8 @@ export interface SavedTrip {
   createdAt: string;
   branch: Branch;
   goals: Goals;
-  budgetCents: number;
+  /** null = Automatic (no limit); trips saved before that option keep their number */
+  budgetCents: number | null;
   originalItems: SavedItem[];
   /** full engine output for each accepted swap, including price + nutrition source snapshots */
   acceptedSwaps: SwapOption[];
@@ -166,6 +167,31 @@ export function buildRevisedList(items: SavedItem[], accepted: SwapOption[]): Re
       locked: it.locked,
     };
   });
+}
+
+export const BUDGET_KEY = 'carttweak.budget';
+
+/**
+ * Spend-limit setting: null = Automatic (no limit, the default), else cents.
+ * Stored as JSON { maxExtraSpendCents }. Anything unreadable falls back to Automatic.
+ */
+export function loadBudget(storage: () => StorageLike | null = () => (typeof window !== 'undefined' ? window.localStorage : null)): number | null {
+  try {
+    const raw = storage()?.getItem(BUDGET_KEY);
+    if (!raw) return null;
+    const v = JSON.parse(raw)?.maxExtraSpendCents;
+    return typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveBudget(cents: number | null, storage: () => StorageLike | null = () => (typeof window !== 'undefined' ? window.localStorage : null)): void {
+  try {
+    storage()?.setItem(BUDGET_KEY, JSON.stringify({ maxExtraSpendCents: cents }));
+  } catch {
+    // storage blocked: the setting lasts for this tab only
+  }
 }
 
 export function newId(): string {

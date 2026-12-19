@@ -10,14 +10,15 @@ This 20-second demonstration uses illustrative sample nutrition and prices.
 
 **Grocery swaps that fit your nutrition goals and your budget.**
 
-CartTweak takes a shopping list or receipt and suggests up to two swaps for your next grocery trip. Pick a store, set a budget for the whole trip, and aim for more fiber or protein, or less added sugar or sodium.
+CartTweak takes a shopping list or receipt and suggests up to five swaps for your next grocery trip. Pick a store, keep the price limit on Automatic (no limit) or set a budget for the whole trip, and aim for more fiber or protein, or less added sugar or sodium.
 
 ![CartTweak results showing two grocery swaps, their fiber gains, and the checkout price difference](docs/screenshots/1280-07-results-fiber.png)
 
 ## What you can do
 
 - **Start with what you buy.** Paste a list, try the demo list, or scan a Walmart receipt. Receipt photos are processed in your browser.
-- **See the trade-offs.** Compare nutrition per 100 g or 100 mL and see the checkout difference based on whole packages. Promotions are shown separately.
+- **See the trade-offs.** Compare nutrition per 100 g or 100 mL ("est." when added sugar is missing and total sugars are compared instead) and see the checkout difference based on whole packages. Promotions are shown separately.
+- **Know why an item wasn't swapped.** Each item gets a short reason, such as no healthier option, a missing label, or the five-swap limit.
 - **Keep the swaps you like.** Accept or skip suggestions and save your trip in your browser.
 
 ## Run locally

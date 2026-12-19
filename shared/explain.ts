@@ -27,6 +27,11 @@ export function dollars(cents: number): string {
   return `${sign}$${(Math.abs(cents) / 100).toFixed(2)}`;
 }
 
+/** Budget for display: "$2.00", or "no limit" when Automatic (null). */
+export function budgetLabel(cents: number | null | undefined): string {
+  return cents == null ? 'no limit' : dollars(cents);
+}
+
 /** Display names: drop trademark symbols, collapse whitespace. */
 export function shortName(description: string): string {
   return description.replace(/[®™©]/g, '').replace(/\s+/g, ' ').trim();
@@ -60,7 +65,7 @@ export function explainSwap(s: SwapOption): string {
       : ` (total for the trip unknown: it's sold by ${s.goal.quantityUnit === 'ml' ? 'volume' : s.goal.quantityUnit === 'g' ? 'weight' : 'count'} but the label is per 100 ${s.basis})`;
   parts.push(
     `Swapping ${shortName(s.original.description)} for ${shortName(s.replacement.description)} ${verb} ` +
-      `${num(s.goal.improvementPer100)} ${unit} ${g.label} per 100 ${s.basis}` +
+      `${s.goal.estimated ? 'an estimated ' : ''}${num(s.goal.improvementPer100)} ${unit} ${g.label} per 100 ${s.basis}` +
       `${trip}${pkgs} ` +
       `${costPhrase(s.cost.regular.differenceCents)}${branch} (regular price, checked ${monthDay(price?.date)}${stale}).`,
   );
@@ -82,6 +87,9 @@ export function explainSwap(s: SwapOption): string {
   if (s.secondary?.status === 'unknown') notes.push(`${GOALS[s.secondary.goal].label} is unknown for one of the products`);
   if (notes.length) parts.push(`Note: ${notes.join('; ')}.`);
   const sugar = s.nutrients.find((r) => r.key === 'addedSugars_g');
+  if (s.goal.estimated) {
+    parts.push('Est.: added sugar is not on both labels, so total sugars were compared (they include natural sugar, e.g. from milk or fruit).');
+  }
   if (s.goal.nutrient === 'addedSugars_g' || (sugar && (sugar.original == null || sugar.replacement == null))) {
     const tot = s.nutrients.find((r) => r.key === 'totalSugars_g');
     if (tot && tot.original != null && tot.replacement != null && s.goal.nutrient !== 'addedSugars_g') {
@@ -124,7 +132,12 @@ const OUTCOME_TEXT: Record<ItemOutcome['code'], (o: ItemOutcome) => string> = {
   secondary_worse: (o) => `${name(o)}: alternatives that help would make your secondary goal worse.`,
   over_budget: (o) =>
     `${name(o)}: the cheapest good swap (${shortName(o.cheapestQualifying!.description)}) costs ${dollars(o.cheapestQualifying!.differenceCents)} more, over your budget.`,
-  not_selected: (o) => `${name(o)}: a good swap exists, but other swaps did more within the budget.`,
+  not_selected: (o) => {
+    const cap = /up to (\d+) swaps/.exec(o.detail)?.[1] ?? 'five';
+    return o.detail.includes('budget')
+      ? `${name(o)}: a good swap exists, but other swaps did more within the budget.`
+      : `${name(o)}: a good swap exists, but a trip gets at most ${cap} swaps and others did more.`;
+  },
   excluded: (o) => `${name(o)}: you rejected the swap for this item, and no other option qualifies.`,
 };
 
@@ -139,7 +152,7 @@ export function explainOutcome(o: ItemOutcome): string {
 export function explainPlan(r: PlanResult): string[] {
   const lines = r.swaps.map(explainSwap);
   if (r.combined && r.swaps.length > 1) {
-    lines.push(`Together: ${costPhrase(r.combined.differenceCents).replace(/^for |^and /, '')} (regular price), budget ${dollars(r.maxExtraSpendCents)}.`);
+    lines.push(`Together: ${costPhrase(r.combined.differenceCents).replace(/^for |^and /, '')} (regular price), budget ${budgetLabel(r.maxExtraSpendCents)}.`);
   }
   if (!r.swaps.length) lines.push('No swap fits your goals and budget:');
   for (const o of r.itemOutcomes) if (o.code !== 'swapped') lines.push(explainOutcome(o));

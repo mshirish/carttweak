@@ -14,15 +14,45 @@ export interface KrogerConfig {
 let token: { value: string; expiresAt: number } | null = null;
 export const tokenStats = { issued: 0, reused: 0 };
 
+// Kroger's edge (Akamai) intermittently answers the token URL with 403/429/5xx while
+// product calls work fine, so those statuses are retried after these delays.
+let retryDelaysMs = [2_000, 5_000, 10_000];
+let inflight: Promise<string> | null = null;
+
 export function resetTokenCache(): void {
   token = null;
+  inflight = null;
 }
+
+export function setTokenRetryDelays(ms: number[]): void {
+  retryDelaysMs = ms;
+}
+
+const retryable = (status: number | null) => status === 403 || status === 429 || (status !== null && status >= 500);
 
 export async function krogerToken(cfg: KrogerConfig, force = false): Promise<string> {
   if (!force && token && Date.now() < token.expiresAt - 60_000) {
     tokenStats.reused++;
     return token.value;
   }
+  // parallel searches share one token request instead of each hitting the edge
+  if (inflight) return inflight;
+  inflight = (async () => {
+    for (let i = 0; ; i++) {
+      try {
+        return await fetchToken(cfg);
+      } catch (e) {
+        if (!(e instanceof UpstreamError) || !retryable(e.status) || i >= retryDelaysMs.length) throw e;
+        await new Promise((r) => setTimeout(r, retryDelaysMs[i]));
+      }
+    }
+  })().finally(() => {
+    inflight = null;
+  });
+  return inflight;
+}
+
+async function fetchToken(cfg: KrogerConfig): Promise<string> {
   const basic = Buffer.from(`${cfg.clientId}:${cfg.clientSecret}`).toString('base64');
   const f = cfg.fetch ?? fetch;
   let res: Response;

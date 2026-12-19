@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseBestSet, planSwaps, sameLine, THRESHOLDS, type PlanInput, type ResolvedItem, type TripItem } from './engine.ts';
+import { chooseBestSet, MAX_SWAPS, planSwaps, sameLine, THRESHOLDS, type PlanInput, type ResolvedItem, type TripItem } from './engine.ts';
 import { explainOutcome, explainPlan, explainSwap } from './explain.ts';
 import { budgetSentence } from './display.ts';
 import { emptyPer100, per100QualityIssues, reconcileSize, sizeFromParsed, type NutritionRecord, type Per100Values, type Product } from './model.ts';
@@ -93,16 +93,21 @@ describe('budget across swaps', () => {
     const yog = r.itemOutcomes.find((o) => o.itemId === 'yog')!;
     expect(yog.code).toBe('not_selected');
     expect(yog.cheapestQualifying!.differenceCents).toBe(100);
+    expect(explainOutcome(yog)).toMatch(/other swaps did more within the budget\.$/);
   });
   it('budget covers both -> both chosen, combined cost reported', () => {
     const r = plan({ items, candidates, maxExtraSpendCents: 200 });
     expect(r.swaps.map((s) => s.itemId).sort()).toEqual(['bread', 'yog']);
     expect(r.combined!.differenceCents).toBe(200);
   });
-  it('never more than 2 swaps', () => {
-    const many = [0, 1, 2].map((i) => item(`b${i}`, whiteBread(`w${i}`)));
-    const c = Object.fromEntries([0, 1, 2].map((i) => [`b${i}`, [wgBread(`g${i}`, 329, 10)]]));
-    expect(plan({ items: many, candidates: c, maxExtraSpendCents: 1000 }).swaps).toHaveLength(2);
+  it('never more than MAX_SWAPS (5) swaps', () => {
+    expect(MAX_SWAPS).toBe(5);
+    const ids = [0, 1, 2, 3, 4, 5, 6];
+    const many = ids.map((i) => item(`b${i}`, whiteBread(`w${i}`)));
+    const c = Object.fromEntries(ids.map((i) => [`b${i}`, [wgBread(`g${i}`, 329, 10 + i)]]));
+    const r = plan({ items: many, candidates: c, maxExtraSpendCents: 1000 });
+    expect(r.swaps.map((s) => s.itemId)).toEqual(['b6', 'b5', 'b4', 'b3', 'b2']);
+    expect(r.itemOutcomes.filter((o) => o.code === 'not_selected').map((o) => o.itemId)).toEqual(['b0', 'b1']);
   });
 });
 
@@ -150,14 +155,48 @@ describe('nutrient rules', () => {
     const orig = resolved(prod('w', 'Classic White Bread', '20 oz'), 329, { fiber_g: null });
     expect(plan({ items: [item('bread', orig)], candidates: { bread: [wgBread('b1', 329, 10)] } }).itemOutcomes[0]!.code).toBe('goal_nutrient_unknown');
   });
-  it('added sugar NEVER falls back to total sugars', () => {
+  it('added sugar missing on one label -> total sugars compared on BOTH, marked estimated', () => {
     const orig = yogurt('y0', 349, { addedSugars_g: 10, totalSugars_g: 13 });
-    // candidate: added sugar unknown, total sugars much lower -> still ineligible
+    const cand = yogurt('y1', 349, { addedSugars_g: null, totalSugars_g: 4 });
+    const r = plan({ items: [item('y', orig)], candidates: { y: [cand] }, primaryGoal: 'less_added_sugar' });
+    const s = r.swaps[0]!;
+    expect(s.goal).toMatchObject({ nutrient: 'addedSugars_g', deltaPer100: -9, improvementPer100: 9, estimated: true });
+    expect(s.why.codes).toContain('goal_estimated');
+    expect(s.nutrients.find((n) => n.key === 'addedSugars_g')!.delta).toBeNull();
+    expect(explainSwap(s)).toMatch(/cuts an estimated 9 g added sugar per 100 g/);
+    expect(explainSwap(s)).toMatch(/Est\.: added sugar is not on both labels, so total sugars were compared/);
+  });
+  it('original has no added sugar but total sugars -> eligible via fallback', () => {
+    const orig = yogurt('y0', 349, { addedSugars_g: null, totalSugars_g: 13 });
+    const cand = yogurt('y1', 349, { addedSugars_g: 0, totalSugars_g: 5 });
+    const r = plan({ items: [item('y', orig)], candidates: { y: [cand] }, primaryGoal: 'less_added_sugar' });
+    expect(r.swaps[0]!.goal.estimated).toBe(true);
+    expect(r.swaps[0]!.goal.improvementPer100).toBe(8);
+  });
+  it('both labels have added sugar -> exact, not estimated', () => {
+    const orig = yogurt('y0', 349, { addedSugars_g: 10, totalSugars_g: 13 });
+    const cand = yogurt('y1', 349, { addedSugars_g: 2, totalSugars_g: 12 });
+    const s = plan({ items: [item('y', orig)], candidates: { y: [cand] }, primaryGoal: 'less_added_sugar' }).swaps[0]!;
+    expect(s.goal.improvementPer100).toBe(8);
+    expect(s.goal.estimated).toBeUndefined();
+    expect(s.why.codes).not.toContain('goal_estimated');
+  });
+  it('fallback needs total sugars on both labels; never mixes added and total', () => {
+    const orig = yogurt('y0', 349, { addedSugars_g: 10, totalSugars_g: null });
     const cand = yogurt('y1', 349, { addedSugars_g: null, totalSugars_g: 4 });
     const r = plan({ items: [item('y', orig)], candidates: { y: [cand] }, primaryGoal: 'less_added_sugar' });
     expect(r.swaps).toHaveLength(0);
     expect(r.itemOutcomes[0]!.code).toBe('goal_nutrient_unknown');
-    expect(r.itemOutcomes[0]!.rejections![0]!.detail).toMatch(/added sugar/);
+    expect(r.itemOutcomes[0]!.rejections![0]!.detail).toMatch(/added sugar unknown for the candidate and total sugars not on both labels/);
+  });
+  it('no added or total sugars on the original -> goal_nutrient_unknown', () => {
+    const orig = yogurt('y0', 349, { addedSugars_g: null, totalSugars_g: null });
+    const r = plan({ items: [item('y', orig)], candidates: { y: [yogurt('y1', 349, { addedSugars_g: 0 })] }, primaryGoal: 'less_added_sugar' });
+    expect(r.itemOutcomes[0]!.code).toBe('goal_nutrient_unknown');
+  });
+  it('the fallback is for added sugar only (fiber never borrows another nutrient)', () => {
+    const orig = resolved(prod('w', 'Classic White Bread', '20 oz'), 329, { fiber_g: null, totalSugars_g: 5 });
+    expect(plan({ items: [item('bread', orig)], candidates: { bread: [wgBread('b1', 329, 10)] } }).itemOutcomes[0]!.code).toBe('goal_nutrient_unknown');
   });
   it('total sugars appear only as labelled context', () => {
     const r = plan({ items: [item('bread', whiteBread())], candidates: { bread: [wgBread('b1', 329, 10)] } });
@@ -447,6 +486,45 @@ describe('ranking & determinism', () => {
   });
 });
 
+describe('set selection: best per item, top 5, trim to budget', () => {
+  // 6 breads; item i's best swap adds 10+i g fiber/100 g for +$1.00
+  const ids = [0, 1, 2, 3, 4, 5];
+  const items = ids.map((i) => item(`b${i}`, whiteBread(`w${i}`)));
+  const best = (i: number) => wgBread(`g${i}`, 429, 13.5 + i);
+  it('no limit: the 5 highest-impact items, one swap each, best first', () => {
+    const c = Object.fromEntries(ids.map((i) => [`b${i}`, [best(i), wgBread(`h${i}`, 329, 6)]]));
+    const r = plan({ items, candidates: c, maxExtraSpendCents: null });
+    expect(r.swaps.map((s) => s.replacement.ref)).toEqual(['kroger:g5', 'kroger:g4', 'kroger:g3', 'kroger:g2', 'kroger:g1']);
+  });
+  it('over budget: the lowest-ranked costly swap drops to its cheaper option before anything is dropped', () => {
+    const c = Object.fromEntries(ids.slice(0, 3).map((i) => [`b${i}`, [best(i), wgBread(`h${i}`, 329, 6)]]));
+    const r = plan({ items: items.slice(0, 3), candidates: c, maxExtraSpendCents: 200 });
+    // 3 x $1.00 > $2.00: b0 (lowest) moves to its $0 option
+    expect(r.swaps.map((s) => s.replacement.ref).sort()).toEqual(['kroger:g1', 'kroger:g2', 'kroger:h0']);
+    expect(r.combined!.differenceCents).toBe(200);
+  });
+  it('over budget with no cheaper option: lowest-impact swaps are dropped', () => {
+    const c = Object.fromEntries(ids.slice(0, 3).map((i) => [`b${i}`, [best(i)]]));
+    const r = plan({ items: items.slice(0, 3), candidates: c, maxExtraSpendCents: 150 });
+    expect(r.swaps.map((s) => s.itemId)).toEqual(['b2']);
+    expect(r.itemOutcomes.find((o) => o.itemId === 'b1')!.code).toBe('not_selected');
+  });
+  it('a freed slot is refilled with an item that still fits', () => {
+    // b0..b4 cost +$1.00 (top 5); b5 is free but 6th. $3.00 drops b0 and b1, then the open slot goes to b5
+    const c: Record<string, ResolvedItem[]> = Object.fromEntries(ids.slice(0, 5).map((i) => [`b${i}`, [wgBread(`g${i}`, 429, 20 + i)]]));
+    c.b5 = [wgBread('g5', 329, 6)]; // $0, smallest impact -> 6th
+    const r = plan({ items, candidates: c, maxExtraSpendCents: 300 });
+    expect(r.swaps.map((s) => s.itemId)).toEqual(['b4', 'b3', 'b2', 'b5']);
+    expect(r.combined!.differenceCents).toBe(300);
+  });
+  it('savings pay for costs inside the budget', () => {
+    const c = { b0: [wgBread('g0', 129, 10)], b1: [wgBread('g1', 529, 14)] }; // -$2.00, +$2.00
+    const r = plan({ items: items.slice(0, 2), candidates: c, maxExtraSpendCents: 0 });
+    expect(r.swaps.map((s) => s.itemId)).toEqual(['b1', 'b0']);
+    expect(r.combined!.differenceCents).toBe(0);
+  });
+});
+
 describe('A5: excludedCandidateIds', () => {
   const items = [item('bread', whiteBread())];
   const candidates = { bread: [wgBread('best', 379, 14), wgBread('next', 379, 10), wgBread('third', 379, 6)] };
@@ -472,8 +550,44 @@ describe('A5: excludedCandidateIds', () => {
   });
 });
 
+describe('Automatic budget (null = no limit)', () => {
+  it('a swap that is over_budget at $0 is chosen; budget reports no limit', () => {
+    const candidates = { bread: [wgBread('b1', 330, 10), wgBread('b2', 900, 12)] };
+    expect(plan({ items: [item('bread', whiteBread())], candidates, maxExtraSpendCents: 0 }).itemOutcomes[0]!.code).toBe('over_budget');
+    const r = plan({ items: [item('bread', whiteBread())], candidates, maxExtraSpendCents: null });
+    // healthiest wins regardless of price; the price difference is still reported
+    expect(r.swaps.map((s) => s.replacement.ref)).toEqual(['kroger:b2']);
+    expect(r.swaps[0]!.cost.regular.differenceCents).toBe(571);
+    expect(r.combined!.differenceCents).toBe(571);
+    expect(r.maxExtraSpendCents).toBeNull();
+    expect(r.budget).toEqual({ maxExtraSpendCents: null, pinnedCents: 0, remainingCents: null, openSlots: 5 });
+  });
+  it('equal impact: the cheaper swap wins', () => {
+    const r = plan({ items: [item('bread', whiteBread())], candidates: { bread: [wgBread('b1', 900, 10), wgBread('b2', 400, 10)] }, maxExtraSpendCents: null });
+    expect(r.swaps.map((s) => s.replacement.ref)).toEqual(['kroger:b2']);
+  });
+  it('never reports over_budget; items left out are not_selected; still at most maxSwaps', () => {
+    const many = [0, 1, 2].map((i) => item(`b${i}`, whiteBread(`w${i}`)));
+    const c = Object.fromEntries([0, 1, 2].map((i) => [`b${i}`, [wgBread(`g${i}`, 5000 + i, 10 + i)]]));
+    const r = plan({ items: many, candidates: c, maxExtraSpendCents: null, maxSwaps: 2 });
+    expect(r.swaps.map((s) => s.itemId).sort()).toEqual(['b1', 'b2']);
+    const left = r.itemOutcomes.find((o) => o.itemId === 'b0')!;
+    expect(left.code).toBe('not_selected');
+    expect(left.detail).not.toMatch(/budget/);
+    expect(explainOutcome(left)).toMatch(/at most 2 swaps and others did more\.$/);
+    expect(r.itemOutcomes.some((o) => o.code === 'over_budget')).toBe(false);
+  });
+  it('pinned swaps with no limit: remaining stays unlimited', () => {
+    const items = [item('bread', whiteBread()), item('b2', whiteBread('w2'))];
+    const candidates = { bread: [wgBread('b1', 2000, 12)], b2: [wgBread('b3', 3000, 6)] };
+    const r = plan({ items, candidates, maxExtraSpendCents: null, pinnedSwaps: [{ itemId: 'bread', candidateRef: 'kroger:b1' }] });
+    expect(r.swaps.map((s) => [s.itemId, !!s.pinned])).toEqual([['bread', true], ['b2', false]]);
+    expect(r.budget).toEqual({ maxExtraSpendCents: null, pinnedCents: 1671, remainingCents: null, openSlots: 4 });
+  });
+});
+
 describe('M3 A1: accepted swaps are pinned', () => {
-  // three items, each with one candidate; budget $2.00
+  // three items, each with one candidate; budget $2.00; at most 2 swaps
   const items = [item('bread', whiteBread()), item('yog', yogurt('y0', 300, { fiber_g: 0 })), item('b2', whiteBread('w2'))];
   const candidates = {
     bread: [wgBread('b1', 429, 12)], // +$1.00, biggest impact
@@ -481,31 +595,31 @@ describe('M3 A1: accepted swaps are pinned', () => {
     b2: [wgBread('b3', 329, 6)], // $0.00, small impact
   };
   it('rejecting the open swap keeps the accepted one and re-plans only the open slot with the remaining budget', () => {
-    const first = plan({ items, candidates, maxExtraSpendCents: 200 });
+    const first = plan({ items, candidates, maxSwaps: 2, maxExtraSpendCents: 200 });
     expect(first.swaps.map((s) => s.itemId).sort()).toEqual(['bread', 'yog']);
     // accept bread (+$1.00), reject the yogurt swap
-    const again = plan({ items, candidates, maxExtraSpendCents: 200, pinnedSwaps: [{ itemId: 'bread', candidateRef: 'kroger:b1' }], excludedCandidateIds: ['kroger:y1'] });
+    const again = plan({ items, candidates, maxSwaps: 2, maxExtraSpendCents: 200, pinnedSwaps: [{ itemId: 'bread', candidateRef: 'kroger:b1' }], excludedCandidateIds: ['kroger:y1'] });
     expect(again.swaps.map((s) => [s.itemId, !!s.pinned])).toEqual([['bread', true], ['b2', false]]);
     expect(again.budget).toEqual({ maxExtraSpendCents: 200, pinnedCents: 100, remainingCents: 100, openSlots: 1 });
   });
   it('the open slot only gets what is left of the budget', () => {
     // accept bread (+$1.00) with a $1.50 budget: the +$0.80 yogurt no longer fits; the $0 bread does
-    const r = plan({ items, candidates, maxExtraSpendCents: 150, pinnedSwaps: [{ itemId: 'bread', candidateRef: 'kroger:b1' }] });
+    const r = plan({ items, candidates, maxSwaps: 2, maxExtraSpendCents: 150, pinnedSwaps: [{ itemId: 'bread', candidateRef: 'kroger:b1' }] });
     expect(r.swaps.map((s) => s.itemId)).toEqual(['bread', 'b2']);
     expect(r.itemOutcomes.find((o) => o.itemId === 'yog')!.code).toBe('over_budget');
   });
   it('a pinned swap wins even when a re-plan would pick something else', () => {
-    const r = plan({ items, candidates, maxExtraSpendCents: 200, pinnedSwaps: [{ itemId: 'b2', candidateRef: 'kroger:b3' }] });
+    const r = plan({ items, candidates, maxSwaps: 2, maxExtraSpendCents: 200, pinnedSwaps: [{ itemId: 'b2', candidateRef: 'kroger:b3' }] });
     expect(r.swaps[0]).toMatchObject({ itemId: 'b2', pinned: true });
     expect(r.swaps).toHaveLength(2);
   });
   it('two pinned swaps leave no open slot', () => {
-    const r = plan({ items, candidates, pinnedSwaps: [{ itemId: 'bread', candidateRef: 'kroger:b1' }, { itemId: 'b2', candidateRef: 'kroger:b3' }] });
+    const r = plan({ items, candidates, maxSwaps: 2, pinnedSwaps: [{ itemId: 'bread', candidateRef: 'kroger:b1' }, { itemId: 'b2', candidateRef: 'kroger:b3' }] });
     expect(r.swaps.map((s) => s.itemId)).toEqual(['bread', 'b2']);
     expect(r.budget.openSlots).toBe(0);
   });
   it('a pinned swap that no longer qualifies is reported, not silently kept', () => {
-    const r = plan({ items, candidates, pinnedSwaps: [{ itemId: 'bread', candidateRef: 'kroger:gone' }] });
+    const r = plan({ items, candidates, maxSwaps: 2, pinnedSwaps: [{ itemId: 'bread', candidateRef: 'kroger:gone' }] });
     expect(r.pinnedDropped).toEqual([{ itemId: 'bread', candidateRef: 'kroger:gone', reason: 'no longer available for this item' }]);
   });
 });

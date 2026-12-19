@@ -54,8 +54,8 @@ export function AboutScreen() {
       <p>
         Coverage is good for national brands and weaker for Kroger's own brands: in our first check, {c.probeStoreBrandMisses.storeBrand} of
         the {c.probeStoreBrandMisses.misses} products with no USDA match were Kroger store brands. Labels can also be old (some date from{' '}
-        {c.labelDates.oldest}), so we flag labels older than two years as “label may be outdated”. Added sugar is missing on many labels; we
-        never substitute total sugars for it.
+        {c.labelDates.oldest}), so we flag labels older than two years as “label may be outdated”. Added sugar is missing on many labels; then we
+        compare total sugars on both products instead and mark the result “est.” (total sugars include natural sugar).
       </p>
 
       <h2>Retailer listings and label photos</h2>

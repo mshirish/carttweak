@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { formatUnitPrice, groupOutcomes, relativeTime, suggestChange, unitPrice } from './display.ts';
+import { budgetSentence, formatUnitPrice, groupOutcomes, relativeTime, suggestChange, unitPrice } from './display.ts';
+import { budgetLabel } from './explain.ts';
 import type { PlanResult } from './engine.ts';
 
 describe('unitPrice', () => {
@@ -45,5 +46,22 @@ describe('relativeTime', () => {
     expect(relativeTime('2026-11-22T09:00:00Z', now)).toBe('3 hours ago');
     expect(relativeTime('2026-11-20T12:00:00Z', now)).toBe('2 days ago');
     expect(relativeTime(null, now)).toBe('at an unknown time');
+  });
+});
+
+describe('Automatic budget display', () => {
+  const swap = (d: number, brand = 'Dave') =>
+    ({ itemId: `i${d}`, group: 'bread', replacement: { brand, description: `${brand} Bread`, ref: `k:${d}` }, cost: { regular: { differenceCents: d } } }) as any;
+  const res = (swaps: any[], maxExtraSpendCents: number | null) => ({ swaps, itemOutcomes: [], maxExtraSpendCents, combined: null }) as unknown as PlanResult;
+  it('budgetLabel', () => {
+    expect([budgetLabel(null), budgetLabel(undefined), budgetLabel(0), budgetLabel(250)]).toEqual(['no limit', 'no limit', '$0.00', '$2.50']);
+  });
+  it('budgetSentence says there is no limit instead of a $ budget', () => {
+    expect(budgetSentence(res([swap(571)], null))).toBe('These swaps add $5.71 to the trip (no spend limit set).');
+    expect(budgetSentence(res([swap(-201, 'Bubly'), swap(50)], null))).toBe('Across the whole trip, the Bubly swap saves $2.01, which pays for the $0.50 bread swap.');
+    expect(budgetSentence(res([swap(-20, 'Bubly'), swap(50)], null))).toBe(
+      'Across the whole trip, the Bubly swap saves $0.20, which covers part of the $0.50 bread swap; together they add $0.30 (no spend limit set).',
+    );
+    expect(budgetSentence(res([swap(571)], 600))).toBe('These swaps add $5.71 to the trip, within your $6.00 budget for the whole trip.');
   });
 });

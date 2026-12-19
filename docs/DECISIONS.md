@@ -42,22 +42,23 @@ Minimum meaningful change per 100 g / 100 mL. A candidate must improve the prima
 
 - **Secondary goal:** if it is known for both products and gets worse by more than its threshold, the candidate is **ineligible**. If it is unknown, the candidate is allowed and flagged `secondary_unknown`.
 - **Other tracked nutrients** (protein, fiber, added sugar, sodium) that get worse past their threshold are **flagged** (`nutrient_worse`), not blocked. The explanation also mentions smaller worsening (e.g. "sodium rises 46 mg per 100 g"), unflagged.
-- **Unknown goal nutrient** on either product means the candidate is ineligible. **Added sugar never falls back to total sugars**; total sugars appear only as `contextOnly`.
+- **Unknown goal nutrient** on either product means the candidate is ineligible. When **added sugar** is missing on either label, **total sugars are compared on both** and the goal is marked `estimated` (shown as "est."); added and total are never mixed. Otherwise total sugars appear only as `contextOnly`.
 - **Equal portion:** comparisons are per 100 g or per 100 mL, and g vs mL is never compared or converted. That includes the package size vs the nutrition basis: if the size is in mL but FDC nutrition is per 100 g, the outcome is `basis_mismatch`. Live examples: Kroger milk; Campbell's condensed soup, which is the other way round.
 - **Labels older than 2 years** (relative to `asOf`) are flagged "label may be outdated".
 
 ### Same kind of food
-A candidate must **share a specific Kroger category** with the original ("Natural & Organic", "International" and similar don't count), **and** be in the **same curated swap group** (`shared/swapGroups.ts`). There are 17 groups, matched on the description because Kroger categories are coarse ("Dairy" holds milk, yogurt, cheese and eggs). "Juice/soda" was split into `juice` and `soda`; `pasta_sauce` and `eggs` were added.
+A candidate must **share a specific Kroger category** with the original ("Natural & Organic", "International" and similar don't count), **and** be in the **same curated swap group** (`shared/swapGroups.ts`). There are 28 groups, matched on the description because Kroger categories are coarse ("Dairy" holds milk, yogurt, cheese and eggs). "Juice/soda" was split into `juice` and `soda`; `pasta_sauce` and `eggs` were added. *(2026-12-18)* 11 more for common unhealthy items: `frozen_pizza`, `ice_cream`, `flavored_milk`, `deli_meat`, `snack_cakes`, `toaster_pastry`, `buns`, `cookies`, `candy`, `cheese_snacks`, `sports_drink`. Chocolate milk is its own group, so it is never swapped to plain milk. `cheese` requires a Dairy/Deli category (Cheetos and Doritos used to match). Every pattern has a table test in `shared/swapGroups.test.ts`. Coverage before/after: `plans/swap-quality-baseline.md`.
 
 ### Cost
 - **Quantity:** replace the ORIGINAL quantity (packages × package size). `packagesNeeded = ceil(originalQty / candidateQty)`.
 - **Headline number:** `packagesNeeded × candidate regular − packages × original regular`, in integer cents.
 - **Promo line:** shown only when either product has a promo, labelled "with current promo (may require loyalty card)". Each product uses its promo price if it has one, otherwise its regular price.
 - **Budget:** `maxExtraSpendCents` is the limit for the **combined** difference of the chosen set. A negative difference (savings) always fits, including at a $0 budget.
+- **Automatic (no limit):** `budget: { maxExtraSpendCents: null }`. It is the default for new visitors, and the setting (Automatic or a $ amount) is saved in localStorage (`carttweak.budget`). With no limit, `over_budget` never fires; when two sets have equal trip impact, the cheaper one still wins, and the price difference is always shown. Saved trips from before this option keep their number. A missing budget is still a 400.
 
 ### Ranking
 - **Trip impact** = improvement per 100 × quantity of the original actually bought (g or mL) ÷ 100, in the nutrient's unit. Per-100 values are what the shopper sees; ranking uses trip impact.
-- **Choosing swaps:** the engine picks the best **set of up to 2 swaps** on different items whose combined regular-price difference is ≤ the budget, maximising combined trip impact. It checks every single option and every pair.
+- **Choosing swaps:** the engine picks **up to 5 swaps** (`MAX_SWAPS`) on different items: the best option per item, the top 5 by trip impact, then, while the combined regular-price difference is over the budget, the lowest-ranked swap that costs extra moves to its item's next cheaper option or is dropped; open slots are refilled with options that still fit. Savings on one swap can pay for another. (Was: exhaustive search over pairs, max 2.)
 - **Ties:** lower combined cost wins, then the newer oldest-replacement label date, then a stable id order (so results are deterministic).
 - Note: the example sentence in the milestone brief said "+186 g across the 20 oz loaf". That is 9.3 × 20, mixing g and oz. The correct figure is 9.3 g/100 g × 567 g = **52.7 g**.
 
@@ -77,7 +78,7 @@ Every item gets one outcome code, plus candidate rejection counts. `noSwapReason
 | `below_threshold` | no candidate improves enough |
 | `secondary_worse` | every helpful candidate makes the secondary goal worse |
 | `over_budget` | qualifying swaps exist but cost too much; includes the cheapest one and its cost |
-| `not_selected` | fits the budget alone, but another set did more within the combined budget |
+| `not_selected` | qualifies, but the 5-swap limit or the combined budget left it out (the sentence says which) |
 
 ### Size conflict (`shared/model.ts` → `reconcileSize`)
 - **Any size more than 5% off** FDC `packageWeight` (same basis): keep the **Kroger size** for cost math and flag `size_conflict`. Live example: Sunbeam 22 oz vs FDC 24 oz.
@@ -98,7 +99,7 @@ Every item gets one outcome code, plus candidate rejection counts. `noSwapReason
 ### Data service (`server/`)
 - **Store rule** for `/api/locations`: a location is a store only if it has a phone, at least one department, a numeric `storeNumber`, and no spoke/forecast/shed/unused/fulfillment/warehouse/distribution in its name. Live near 45202: 6 of 10 results were fulfillment sites, all dropped.
 - **FDC lookup:** one search per UPC with all check-digit forms ORed in the query (live: 8/8 found with `totalHits: 1`), then the detail record. A match counts only if both sides normalize to the same GTIN-14. Candidates are filtered by same-kind, price and size before any FDC call.
-- **Kroger token:** cached in memory until 60 s before `expires_in`, and fetched lazily only when a live call is needed.
+- **Kroger token:** cached in memory until 60 s before `expires_in`, and fetched lazily only when a live call is needed. Concurrent callers share one in-flight request; 403/429/5xx are retried after 2 s, 5 s and 10 s (the Akamai edge in front of the token URL returns intermittent 403s).
 - **Cache** (`data/cache/`, gitignored):
 
   | Data | TTL |

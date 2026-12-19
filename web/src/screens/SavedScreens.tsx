@@ -1,4 +1,4 @@
-import { dollars, GOALS, shortName } from '@carttweak/shared';
+import { budgetLabel, dollars, GOALS, shortName } from '@carttweak/shared';
 import { SwapCard } from '../components/SwapCard.tsx';
 import { hrefFor } from '../router.ts';
 import type { SavedTrip } from '../storage.ts';
@@ -57,7 +57,7 @@ export function TripScreen({ trip, now }: { trip: SavedTrip | null; now: string 
         {when(trip.createdAt)} · {trip.branch.name}, {trip.branch.address}
         <br />
         Goal: {trip.goals.primary ? GOALS[trip.goals.primary].label : 'none'}
-        {trip.goals.secondary ? `, also ${GOALS[trip.goals.secondary].label}` : ''} · budget {dollars(trip.budgetCents)} · accepted swaps{' '}
+        {trip.goals.secondary ? `, also ${GOALS[trip.goals.secondary].label}` : ''} · budget {budgetLabel(trip.budgetCents)} · accepted swaps{' '}
         {total === 0 ? 'same price' : total > 0 ? `${dollars(total)} more` : `save ${dollars(-total)}`} at regular price
         {trip.listIsSample ? <> <span className="badge sample">Sample list</span></> : null}
       </p>

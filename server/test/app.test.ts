@@ -166,9 +166,19 @@ describe(`HTTP API over ${RECORDED} responses`, () => {
       upstreamDown = false;
     }
   });
+  it('budget null = Automatic (no limit)', async () => {
+    const r = await call('POST', '/api/plan', { ...planBody, budget: { maxExtraSpendCents: null } });
+    expect(r.status).toBe(200);
+    expect(r.json.plan.maxExtraSpendCents).toBeNull();
+    expect(r.json.plan.budget).toMatchObject({ maxExtraSpendCents: null, remainingCents: null });
+    expect(r.json.plan.itemOutcomes.some((o: any) => o.code === 'over_budget')).toBe(false);
+  });
   it('bad input -> 400 JSON errors', async () => {
     expect((await call('POST', '/api/plan', { ...planBody, goals: { primary: 'more_vibes' } })).json.error.code).toBe('bad_goal');
     expect((await call('POST', '/api/plan', { ...planBody, budget: { maxExtraSpendCents: -1 } })).json.error.code).toBe('bad_budget');
+    expect((await call('POST', '/api/plan', { ...planBody, budget: { maxExtraSpendCents: 1.5 } })).json.error.code).toBe('bad_budget');
+    expect((await call('POST', '/api/plan', { ...planBody, budget: { maxExtraSpendCents: 'lots' } })).json.error.code).toBe('bad_budget');
+    expect((await call('POST', '/api/plan', { ...planBody, budget: {} })).json.error.code).toBe('bad_budget');
     expect((await call('GET', '/api/locations?zip=abc')).status).toBe(400);
     const notStore = await call('GET', '/api/products/search?term=bread&locationId=542FC807');
     expect(notStore.status).toBeGreaterThanOrEqual(400);

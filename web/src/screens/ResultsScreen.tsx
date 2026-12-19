@@ -1,4 +1,4 @@
-import { budgetSentence, relativeTime, dollars, explainOutcome, GOALS, groupOutcomes, haulScore, NUTRIENT_UNIT, projectHaul, suggestChange, type HaulItem } from '@carttweak/shared';
+import { budgetLabel, budgetSentence, relativeTime, dollars, explainOutcome, GOALS, groupOutcomes, haulScore, NUTRIENT_UNIT, projectHaul, suggestChange, type HaulItem } from '@carttweak/shared';
 
 /**
  * "Haul score: 64 -> 71 if you make these swaps (projected)": each swap's item takes the
@@ -89,16 +89,17 @@ export function NoSwapPanel({ resp }: { resp: PlanResponse }) {
   );
 }
 
-export function TripTotal({ resp, budgetCents, acceptedCount, onSave }: { resp: PlanResponse; budgetCents: number; acceptedCount: number; onSave: () => void }) {
+export function TripTotal({ resp, budgetCents, acceptedCount, onSave }: { resp: PlanResponse; budgetCents: number | null; acceptedCount: number; onSave: () => void }) {
   const c = resp.plan.combined;
   const diff = c?.differenceCents ?? 0;
-  const over = diff > budgetCents;
+  // Automatic (null) has no limit, so never "over"
+  const over = budgetCents != null && diff > budgetCents;
   const goal = GOALS[resp.plan.primaryGoal];
   return (
     <div className={`total-bar${over ? ' over' : ''}`} data-testid="trip-total">
       <div>
         <div className="t-main num">
-          Trip: {diff === 0 ? 'same price' : diff > 0 ? `${dollars(diff)} more` : `saves ${dollars(-diff)}`} · budget {dollars(budgetCents)}
+          Trip: {diff === 0 ? 'same price' : diff > 0 ? `${dollars(diff)} more` : `saves ${dollars(-diff)}`} · budget {budgetLabel(budgetCents)}
         </div>
         {budgetSentence(resp.plan) ? (
           <div className="t-sentence" data-testid="budget-sentence">
@@ -141,7 +142,7 @@ export function ResultsScreen({
   error: string | null;
   busy: boolean;
   accepted: Record<string, string>;
-  budgetCents: number;
+  budgetCents: number | null;
   now: string;
   onAccept: (s: SwapOption) => void;
   onSetAccepted?: (a: Record<string, string>) => void;
@@ -192,7 +193,7 @@ export function ResultsScreen({
         {differentStore ? ' What you paid on your receipt is shown for reference only.' : ''}
       </p>
       <p className="lede">
-        {swaps.length ? `Up to two swaps that do the most for ${GOALS[resp.plan.primaryGoal].label} within your budget.` : ''}
+        {swaps.length ? `Up to five swaps that do the most for ${GOALS[resp.plan.primaryGoal].label}${budgetCents == null ? '' : ' within your budget'}.` : ''}
         {excludedCount ? ` ${excludedCount} rejected swap${excludedCount === 1 ? '' : 's'} left out.` : ''}
         {resp.containsSample ? ' ' : ''}
         {resp.containsSample ? <span className="badge sample">Sample data</span> : null}
