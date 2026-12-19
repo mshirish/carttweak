@@ -73,6 +73,12 @@ export interface SwapCardProps {
 export function SwapCard({ swap: s, now, accepted, busy, onAccept, onReject, paid }: SwapCardProps) {
   const g = GOALS[s.goal.goal];
   const unit = NUTRIENT_UNIT[s.goal.nutrient];
+  const est = s.goal.estimated ? (
+    <abbr className="est" data-testid="goal-est" title="Added sugar is not on both labels; total sugars (incl. natural sugar) were compared">
+      {' '}
+      (est.)
+    </abbr>
+  ) : null;
   const priceSrc = s.sources.filter((x) => x.kind === 'price');
   const nutSrc = s.sources.filter((x) => x.kind === 'nutrition');
   const img = (role: 'original' | 'replacement') => (role === 'original' ? s.original : s.replacement);
@@ -106,12 +112,14 @@ export function SwapCard({ swap: s, now, accepted, busy, onAccept, onReject, pai
         <p className="impact num">
           {g.better === 'higher' ? '+' : '−'}
           {(Math.round(s.goal.tripImpact * 10) / 10).toFixed(1)} {unit} {g.label} across what you buy
+          {est}
         </p>
       ) : (
         <p className="impact unknown num">
           {g.better === 'higher' ? '+' : '−'}
           {(Math.round(s.goal.improvementPer100 * 10) / 10).toFixed(1)} {unit} {g.label} per 100 {s.basis}. Trip total unknown (sold by{' '}
           {s.goal.quantityUnit === 'ml' ? 'volume' : s.goal.quantityUnit === 'g' ? 'weight' : 'count'}, label per 100 {s.basis})
+          {est}
         </p>
       )}
 

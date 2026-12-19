@@ -50,5 +50,22 @@ Swaps chosen: sugar Mountain Dew Code Red → Bubly Lime, Cap'n Crunch → Kroge
 
 Goal fit: `below_threshold` mostly means the goal doesn't suit the item (added sugar on chips and crackers, fiber on milk or soda). That is not a coverage bug.
 
+## After Phase 3 (sugar fallback, MAX_SWAPS 5, perTerm 25)
+
+Measured 2026-12-18, same store, unhealthy list, Automatic.
+
+| outcome | added sugar (base → P3) | sodium (base → P3) |
+|---|---|---|
+| swapped | 2 → 2 | 2 → **4** |
+| no_candidates (not in any group + no same-kind) | 10 → 17 | 17 → 17 |
+| goal_nutrient_unknown (original) | 10 → **2** | 2 → 2 |
+| below_threshold | 2 → 3 | 1 → 1 |
+| size_unknown | 2 → 2 | 2 → 2 |
+| not_selected | 0 → 0 | 2 → **0** |
+
+Candidate `goal_nutrient_unknown` (sugar) 55 (73%) → 68 (52%) of a larger pool (75 → 130 candidates, perTerm 25).
+The fallback moves no-group items out of goal_nutrient_unknown into no_candidates, so sugar swaps stay at 2 until Phase 4 adds groups.
+Demo list (fiber $2) not rerun: Kroger auth returned 403 after the two runs above.
+
 ## After
 _(Phase 5 fills this in.)_

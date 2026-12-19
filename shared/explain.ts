@@ -65,7 +65,7 @@ export function explainSwap(s: SwapOption): string {
       : ` (total for the trip unknown: it's sold by ${s.goal.quantityUnit === 'ml' ? 'volume' : s.goal.quantityUnit === 'g' ? 'weight' : 'count'} but the label is per 100 ${s.basis})`;
   parts.push(
     `Swapping ${shortName(s.original.description)} for ${shortName(s.replacement.description)} ${verb} ` +
-      `${num(s.goal.improvementPer100)} ${unit} ${g.label} per 100 ${s.basis}` +
+      `${s.goal.estimated ? 'an estimated ' : ''}${num(s.goal.improvementPer100)} ${unit} ${g.label} per 100 ${s.basis}` +
       `${trip}${pkgs} ` +
       `${costPhrase(s.cost.regular.differenceCents)}${branch} (regular price, checked ${monthDay(price?.date)}${stale}).`,
   );
@@ -87,6 +87,9 @@ export function explainSwap(s: SwapOption): string {
   if (s.secondary?.status === 'unknown') notes.push(`${GOALS[s.secondary.goal].label} is unknown for one of the products`);
   if (notes.length) parts.push(`Note: ${notes.join('; ')}.`);
   const sugar = s.nutrients.find((r) => r.key === 'addedSugars_g');
+  if (s.goal.estimated) {
+    parts.push('Est.: added sugar is not on both labels, so total sugars were compared (they include natural sugar, e.g. from milk or fruit).');
+  }
   if (s.goal.nutrient === 'addedSugars_g' || (sugar && (sugar.original == null || sugar.replacement == null))) {
     const tot = s.nutrients.find((r) => r.key === 'totalSugars_g');
     if (tot && tot.original != null && tot.replacement != null && s.goal.nutrient !== 'addedSugars_g') {

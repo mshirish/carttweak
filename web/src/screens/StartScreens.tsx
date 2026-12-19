@@ -4,7 +4,7 @@ export function StartScreen({ onDemo, demoAvailable, loadingDemo }: { onDemo: ()
   return (
     <section>
       <h1>Plan my next trip</h1>
-      <p className="lede">Tell us what you usually buy. We'll suggest up to two swaps that move you toward a nutrition goal, within a budget you set.</p>
+      <p className="lede">Tell us what you usually buy. We'll suggest up to five swaps that move you toward a nutrition goal, within a budget you set.</p>
       <div className="grid-2">
         <div className="panel rule-top start-card">
           <h2>Enter my shopping list</h2>

@@ -193,7 +193,7 @@ export function ResultsScreen({
         {differentStore ? ' What you paid on your receipt is shown for reference only.' : ''}
       </p>
       <p className="lede">
-        {swaps.length ? `Up to two swaps that do the most for ${GOALS[resp.plan.primaryGoal].label}${budgetCents == null ? '' : ' within your budget'}.` : ''}
+        {swaps.length ? `Up to five swaps that do the most for ${GOALS[resp.plan.primaryGoal].label}${budgetCents == null ? '' : ' within your budget'}.` : ''}
         {excludedCount ? ` ${excludedCount} rejected swap${excludedCount === 1 ? '' : 's'} left out.` : ''}
         {resp.containsSample ? ' ' : ''}
         {resp.containsSample ? <span className="badge sample">Sample data</span> : null}

@@ -8,9 +8,10 @@
  *      nutrients: both NUTRITION records must share a basis (per 100 g or per 100 mL)
  *      cost:      both PACKAGE sizes must share a dimension (weight, volume or count)
  *      trip impact: only when the package dimension matches the nutrition basis; else null
- *  - unknown goal nutrient -> ineligible; added sugar never falls back to total sugars
+ *  - unknown goal nutrient -> ineligible; when added sugar is missing on either label, both products'
+ *    TOTAL sugars are compared instead and the goal is marked `estimated`
  *  - cost: replace the ORIGINAL quantity with whole packages (ceil) at REGULAR price; promo is a separate line
- *  - ranking: per-100 delta x quantity bought (trip impact); best set of <= 2 swaps within the shared budget
+ *  - ranking: per-100 delta x quantity bought (trip impact); best option per item, top MAX_SWAPS, trimmed to the budget
  */
 import {
   chooseNutrition,
@@ -73,7 +74,7 @@ export const LABEL_OUTDATED_YEARS = 2;
 
 /** Promo prices at these chains usually need the store's loyalty card. */
 export const CARD_NAME: Record<string, string> = { kroger: 'Kroger card' };
-export const MAX_SWAPS = 2;
+export const MAX_SWAPS = 5;
 const EPS = 1e-9;
 
 // ---------- input ----------
@@ -229,6 +230,8 @@ export interface SwapOption {
      *  dimension differs from the nutrition basis (e.g. milk sold by volume, label per 100 g) */
     tripImpact: number | null;
     tripImpactNote: string | null;
+    /** added sugar missing on a label: total sugars were compared instead (estimate) */
+    estimated?: true;
   };
   secondary: { goal: Goal; nutrient: TrackedKey; deltaPer100: number | null; status: 'ok' | 'unknown' } | null;
   packagesNeeded: number;
@@ -377,10 +380,29 @@ function prepare(r: ResolvedItem, goalKey: TrackedKey): Prepared | PrepareFail {
   if (choice.used.qualityIssues?.length) {
     return { ok: false, code: 'goal_nutrient_unknown', detail: `implausible label data (${choice.used.sourceRef}): ${choice.used.qualityIssues.join('; ')}` };
   }
-  if (choice.used.per100[goalKey] == null) {
+  const p = choice.used.per100;
+  if (p[goalKey] == null && !(goalKey === 'addedSugars_g' && p.totalSugars_g != null)) {
     return { ok: false, code: 'goal_nutrient_unknown', detail: `${NUTRIENT_LABEL[goalKey]} not on label (${choice.used.source} ${choice.used.sourceRef})` };
   }
   return { ok: true, r, choice, basis, qty: r.product.size.quantity, unit: r.product.size.unit };
+}
+
+/**
+ * Goal values for a pair. Added sugar missing on either label -> compare total sugars
+ * on both (estimate: includes natural sugar). Never mixes added on one side with total on the other.
+ */
+export function goalPair(
+  key: TrackedKey,
+  o: Prepared['choice']['used']['per100'],
+  c: Prepared['choice']['used']['per100'],
+): { o: number; c: number; estimated: boolean } | null {
+  const ok = o[key];
+  const ck = c[key];
+  if (ok != null && ck != null) return { o: ok, c: ck, estimated: false };
+  if (key === 'addedSugars_g' && o.totalSugars_g != null && c.totalSugars_g != null) {
+    return { o: o.totalSugars_g, c: c.totalSugars_g, estimated: true };
+  }
+  return null;
 }
 
 /** Words that only describe size or packaging ("Gallon" vs "Half Gallon", "Cup" vs "Tub"). */
@@ -436,11 +458,14 @@ function evaluate(
   }
   const on = orig.choice.used.per100;
   const cn = cp.choice.used.per100;
-  // goal nutrient: never substitute total sugars for added sugars
-  const gO = on[goal.nutrient];
-  const gC = cn[goal.nutrient];
-  if (gO == null || gC == null) return reject('goal_nutrient_unknown', `${goal.label} unknown`);
-  const gDelta = gC - gO;
+  // goal nutrient: added sugar missing -> total sugars on BOTH (estimated)
+  const pair = goalPair(goal.nutrient, on, cn);
+  if (!pair) {
+    const which = on[goal.nutrient] == null ? 'original' : 'candidate';
+    return reject('goal_nutrient_unknown', `${goal.label} unknown for the ${which}${goal.nutrient === 'addedSugars_g' ? ' and total sugars not on both labels' : ''}`);
+  }
+  const estimated = pair.estimated;
+  const gDelta = pair.c - pair.o;
   const gImp = improvement(gDelta, goal.better);
   const threshold = THRESHOLDS[goal.nutrient];
   if (gImp < threshold - EPS) {
@@ -568,6 +593,7 @@ function evaluate(
     codes: [
       `goal_${input.primaryGoal}`,
       'meets_threshold',
+      ...(estimated ? ['goal_estimated'] : []),
       ...(secondary?.status === 'ok' ? ['secondary_ok'] : secondary?.status === 'unknown' ? ['secondary_unknown'] : []),
       regular.differenceCents < 0 ? 'saves_money' : regular.differenceCents === 0 ? 'same_cost' : 'costs_more',
       ...(tripKnown ? [] : ['trip_impact_unknown']),
@@ -601,6 +627,7 @@ function evaluate(
         quantityUnit: orig.unit,
         tripImpact,
         tripImpactNote,
+        ...(estimated ? { estimated: true as const } : {}),
       },
       secondary,
       packagesNeeded,
@@ -616,63 +643,69 @@ function evaluate(
 }
 
 // ---------- set selection ----------
-interface SetChoice {
-  options: SwapOption[];
-  cost: number;
-  /** sum of known trip impacts */
-  impact: number;
-  /** per-100 improvement summed over swaps with unknown trip impact */
-  unknownPer100: number;
-  oldest: string;
-  key: string;
+/** Full order for options: compareSingle, then lower cost, newer replacement label, stable key. */
+function rank(a: SwapOption, b: SwapOption): number {
+  const c = compareSingle(a, b);
+  if (Math.abs(c) > EPS) return c;
+  if (a.cost.regular.differenceCents !== b.cost.regular.differenceCents) return a.cost.regular.differenceCents - b.cost.regular.differenceCents;
+  const la = a.replacementLabelDate ?? '0000-00-00';
+  const lb = b.replacementLabelDate ?? '0000-00-00';
+  if (la !== lb) return la > lb ? -1 : 1; // newer label wins
+  const ka = `${a.itemId}>${a.replacement.ref}`;
+  const kb = `${b.itemId}>${b.replacement.ref}`;
+  return ka < kb ? -1 : ka > kb ? 1 : 0;
 }
+
+const costOf = (o: SwapOption) => o.cost.regular.differenceCents;
 
 /**
- * Set order: (1) combined KNOWN trip impact, (2) more swaps, (3) per-100
- * improvement of the swaps whose trip impact is unknown, (4) lower cost,
- * (5) newer replacement labels, (6) stable key. Swaps with unknown trip
- * impact therefore rank after swaps with a known one, then by per-100 delta.
+ * Greedy set selection (replaces exhaustive pairs; scales to MAX_SWAPS 5):
+ *  1. per item, the best option (a saving on one swap can pay for a cost on another)
+ *  2. top `maxSwaps` items by that option
+ *  3. while the set is over budget: the lowest-ranked swap that costs extra moves to its
+ *     item's next cheaper option, or is dropped when there is none
+ *  4. open slots are refilled, in rank order, with options that still fit
  */
-function better(a: SetChoice, b: SetChoice): boolean {
-  if (Math.abs(a.impact - b.impact) > EPS) return a.impact > b.impact;
-  if (a.options.length !== b.options.length) return a.options.length > b.options.length;
-  if (Math.abs(a.unknownPer100 - b.unknownPer100) > EPS) return a.unknownPer100 > b.unknownPer100;
-  if (a.cost !== b.cost) return a.cost < b.cost;
-  if (a.oldest !== b.oldest) return a.oldest > b.oldest; // newer label dates win
-  return a.key < b.key;
-}
-
-function makeSet(options: SwapOption[]): SetChoice {
-  return {
-    options,
-    cost: options.reduce((s, o) => s + o.cost.regular.differenceCents, 0),
-    impact: options.reduce((s, o) => s + (o.goal.tripImpact ?? 0), 0),
-    unknownPer100: options.reduce((s, o) => s + (o.goal.tripImpact == null ? o.goal.improvementPer100 : 0), 0),
-    // oldest replacement label in the set; newer is better
-    oldest: options.map((o) => o.replacementLabelDate ?? '0000-00-00').sort()[0] ?? '',
-    key: options.map((o) => `${o.itemId}>${o.replacement.ref}`).sort().join('|'),
-  };
-}
-
-/** Exhaustive: every single option and every pair on different items. */
 export function chooseBestSet(options: SwapOption[], budgetCents: number, maxSwaps = MAX_SWAPS): SwapOption[] {
-  if (maxSwaps <= 0) return [];
-  let best: SetChoice | null = null;
-  const consider = (opts: SwapOption[]) => {
-    const s = makeSet(opts);
-    if (s.cost > budgetCents) return;
-    if (!best || better(s, best)) best = s;
-  };
-  for (let i = 0; i < options.length; i++) {
-    consider([options[i]!]);
-    if (maxSwaps < 2) continue;
-    for (let j = i + 1; j < options.length; j++) {
-      if (options[i]!.itemId === options[j]!.itemId) continue;
-      consider([options[i]!, options[j]!]);
+  if (maxSwaps <= 0 || !options.length) return [];
+  const byItem = new Map<string, SwapOption[]>();
+  for (const o of options) {
+    const list = byItem.get(o.itemId) ?? [];
+    list.push(o);
+    byItem.set(o.itemId, list);
+  }
+  for (const list of byItem.values()) list.sort(rank);
+  const heads = [...byItem.values()].map((l) => l[0]!).sort(rank);
+  const chosen = heads.slice(0, maxSwaps);
+  const total = () => chosen.reduce((s, o) => s + costOf(o), 0);
+  while (chosen.length && total() > budgetCents) {
+    // lowest-ranked swap that costs extra (savers only help the budget)
+    let idx = -1;
+    for (let i = chosen.length - 1; i >= 0; i--) {
+      if (costOf(chosen[i]!) > 0) {
+        idx = i;
+        break;
+      }
+    }
+    if (idx < 0) break; // unreachable: all <= 0 cannot exceed a budget >= 0
+    const cur = chosen[idx]!;
+    const cheaper = byItem.get(cur.itemId)!.find((o) => costOf(o) < costOf(cur));
+    if (cheaper) chosen[idx] = cheaper;
+    else chosen.splice(idx, 1);
+  }
+  // refill open slots with items left out, best first, if they still fit
+  const used = new Set(chosen.map((o) => o.itemId));
+  for (const list of [...byItem.values()].sort((a, b) => rank(a[0]!, b[0]!))) {
+    if (chosen.length >= maxSwaps) break;
+    if (used.has(list[0]!.itemId)) continue;
+    const spare = budgetCents - total();
+    const fit = list.find((o) => costOf(o) <= spare);
+    if (fit) {
+      chosen.push(fit);
+      used.add(fit.itemId);
     }
   }
-  const chosen = best as SetChoice | null;
-  return chosen ? [...chosen.options].sort(compareSingle) : [];
+  return chosen.sort(rank);
 }
 
 /** Single swaps: known trip impact first (largest), then unknown by per-100 improvement. */

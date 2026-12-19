@@ -42,7 +42,7 @@ Minimum meaningful change per 100 g / 100 mL. A candidate must improve the prima
 
 - **Secondary goal:** if it is known for both products and gets worse by more than its threshold, the candidate is **ineligible**. If it is unknown, the candidate is allowed and flagged `secondary_unknown`.
 - **Other tracked nutrients** (protein, fiber, added sugar, sodium) that get worse past their threshold are **flagged** (`nutrient_worse`), not blocked. The explanation also mentions smaller worsening (e.g. "sodium rises 46 mg per 100 g"), unflagged.
-- **Unknown goal nutrient** on either product means the candidate is ineligible. **Added sugar never falls back to total sugars**; total sugars appear only as `contextOnly`.
+- **Unknown goal nutrient** on either product means the candidate is ineligible. When **added sugar** is missing on either label, **total sugars are compared on both** and the goal is marked `estimated` (shown as "est."); added and total are never mixed. Otherwise total sugars appear only as `contextOnly`.
 - **Equal portion:** comparisons are per 100 g or per 100 mL, and g vs mL is never compared or converted. That includes the package size vs the nutrition basis: if the size is in mL but FDC nutrition is per 100 g, the outcome is `basis_mismatch`. Live examples: Kroger milk; Campbell's condensed soup, which is the other way round.
 - **Labels older than 2 years** (relative to `asOf`) are flagged "label may be outdated".
 
@@ -58,7 +58,7 @@ A candidate must **share a specific Kroger category** with the original ("Natura
 
 ### Ranking
 - **Trip impact** = improvement per 100 × quantity of the original actually bought (g or mL) ÷ 100, in the nutrient's unit. Per-100 values are what the shopper sees; ranking uses trip impact.
-- **Choosing swaps:** the engine picks the best **set of up to 2 swaps** on different items whose combined regular-price difference is ≤ the budget, maximising combined trip impact. It checks every single option and every pair.
+- **Choosing swaps:** the engine picks **up to 5 swaps** (`MAX_SWAPS`) on different items: the best option per item, the top 5 by trip impact, then, while the combined regular-price difference is over the budget, the lowest-ranked swap that costs extra moves to its item's next cheaper option or is dropped; open slots are refilled with options that still fit. Savings on one swap can pay for another. (Was: exhaustive search over pairs, max 2.)
 - **Ties:** lower combined cost wins, then the newer oldest-replacement label date, then a stable id order (so results are deterministic).
 - Note: the example sentence in the milestone brief said "+186 g across the 20 oz loaf". That is 9.3 × 20, mixing g and oz. The correct figure is 9.3 g/100 g × 567 g = **52.7 g**.
 

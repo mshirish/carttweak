@@ -28,6 +28,23 @@ function swapFor(orig: ResolvedItem, cand: ResolvedItem, secondary: 'less_sodium
 const NOW = '2026-11-22T08:00:00Z';
 
 describe('SwapCard', () => {
+  it('marks a total-sugar fallback as (est.) and leaves exact goals unmarked', () => {
+    const plan = (cand: Partial<Per100Values>) =>
+      planSwaps({
+        items: [{ id: 'b', quantity: 1, resolved: resolved('w', 'Classic White Bread', '20 oz', 329, { addedSugars_g: 10, totalSugars_g: 10 }) }],
+        candidates: { b: [resolved('g', 'Whole Grain Bread', '20 oz', 379, cand)] },
+        primaryGoal: 'less_added_sugar',
+        secondaryGoal: null,
+        lockedItemIds: [],
+        maxExtraSpendCents: null,
+        asOf: '2026-11-22',
+      }).swaps[0]!;
+    const { unmount } = render(<SwapCard swap={plan({ addedSugars_g: null, totalSugars_g: 3 })} now={NOW} />);
+    expect(screen.getByTestId('goal-est').textContent).toBe(' (est.)');
+    unmount();
+    render(<SwapCard swap={plan({ addedSugars_g: 3, totalSugars_g: 3 })} now={NOW} />);
+    expect(screen.queryByTestId('goal-est')).toBeNull();
+  });
   it('writes "unknown" for missing values (never blank or 0) and highlights the goal row', () => {
     const s = swapFor(
       resolved('w', 'Classic White Bread', '20 oz', 329, { fiber_g: 3.5, addedSugars_g: 8.8, sodium_mg: 315 }),

@@ -252,7 +252,7 @@ export function createService(cfg: ServiceConfig) {
     return enrich(n!, sample);
   }
 
-  async function candidatesFor(product: Product, locationId: string, sample: NutritionRecord[] = [], perTerm = 10) {
+  async function candidatesFor(product: Product, locationId: string, sample: NutritionRecord[] = [], perTerm = 25) {
     const group = swapGroupFor(product);
     if (!group) return { group: null, candidates: [] as EnrichedProduct[], searched: [] as string[], skipped: { notSameKind: 0, noPrice: 0, noSize: 0 } };
     const b = await branch(locationId);
