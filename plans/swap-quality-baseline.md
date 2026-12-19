@@ -67,5 +67,23 @@ Candidate `goal_nutrient_unknown` (sugar) 55 (73%) → 68 (52%) of a larger pool
 The fallback moves no-group items out of goal_nutrient_unknown into no_candidates, so sugar swaps stay at 2 until Phase 4 adds groups.
 Demo list (fiber $2) not rerun: Kroger auth returned 403 after the two runs above.
 
+## After Phase 4 (11 new groups, looser excludes)
+
+Measured 2026-12-18, same store, unhealthy list, Automatic.
+
+| outcome | added sugar (base → P3 → P4) | sodium (base → P3 → P4) |
+|---|---|---|
+| swapped | 2 → 2 → **5** | 2 → 4 → **5** |
+| not in any group | 10 → 17* → **0** | 16 → 17* → **0** |
+| not_selected | 0 → 0 → 7 | 2 → 0 → 6 |
+| goal_nutrient_unknown | 10 → 2 → 3 | 2 → 2 → 3 |
+| below_threshold | 2 → 3 → 6 | 1 → 1 → 9 |
+| size_unknown | 2 → 2 → 2 | 2 → 2 → 2 |
+| secondary_worse / package_dimension_mismatch | - → - → 2 / 1 | - → - → 0 / 1 |
+
+\* P3 counted no_candidates (no group + no same-kind) together.
+Swapped is capped by MAX_SWAPS 5. Items with at least one qualifying swap: sugar 12/26, sodium 11/26 (swapped + not_selected).
+Candidate goal_nutrient_unknown is still the largest rejection reason (sugar 53%, sodium 46%), mostly missing FDC records (Later).
+
 ## After
 _(Phase 5 fills this in.)_

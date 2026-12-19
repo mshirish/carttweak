@@ -44,7 +44,7 @@ Many unhealthy receipt items get no swap. The suspected cause was price, but exp
 - Tests: fallback cases, 5-swap selection, budget trimming.
 - Done when: tests pass, and a smoke rerun shows fewer `goal_nutrient_unknown` and `not_selected` outcomes than the baseline.
 
-### [ ] Phase 4 — More groups + looser exclusions
+### [x] Phase 4 — More groups + looser exclusions
 - Based on the Phase 2 data: add groups to `shared/swapGroups.ts` (likely candy, cookies, ice cream, frozen pizza, deli/lunch meat, sweetened cereal split, snacks). Relax the excludes that block common items (chocolate milk, buns/rolls, cheese crackers) or give them their own groups.
 - Tests: a group-match table test for each new pattern, plus no-regression on the existing groups.
 - Done when: a smoke rerun drops the "not in any curated swap group" count to near zero and raises the swapped count against the baseline.
@@ -70,7 +70,6 @@ Many unhealthy receipt items get no swap. The suspected cause was price, but exp
 
 ## Later
 - Multipack size check: Kroger total size vs FDC per-unit packageWeight (Pepsi 12 pk, buns 8 ct) fails the 5% check → compare per unit (baseline cause 4).
-- Kroger token: dedupe in-flight `krogerToken` calls (parallel searches each request a token).
 - Missing FDC records on candidates are the largest rejection reason for every goal (47–73%); look into a fallback after this plan.
 
 ## Progress log
@@ -80,3 +79,4 @@ Many unhealthy receipt items get no swap. The suspected cause was price, but exp
 - 2026-12-18 Phase 3: `goalPair()` compares total sugars on BOTH labels when added sugar is missing on either (never mixes), `goal.estimated` + why `goal_estimated`; "(est.)" on SwapCard, explanation sentence. MAX_SWAPS 5; `chooseBestSet` greedy (best per item → top 5 → downgrade/drop lowest-ranked costly swap until within budget → refill). perTerm 25. UI copy "up to five swaps", About + DECISIONS updated. 333 tests green. Smoke (unhealthy, auto): sugar goal_nutrient_unknown 10→2; sodium not_selected 2→0, swapped 2→4. Gotcha: Kroger auth 403 on 3rd run (demo list not rerun); :8787 held by another server, smoke run with PORT=8790. Next: Phase 4 groups.
 - 2026-12-18 Phase 4 (code done, live check pending): 11 new groups in `shared/swapGroups.ts` (frozen_pizza, ice_cream, flavored_milk, deli_meat, snack_cakes, toaster_pastry, buns, cookies, candy, cheese_snacks, sports_drink); cereal gains brand names (Froot Loops); cheese now requires Dairy/Deli (Cheetos/Doritos were wrongly "cheese") and excludes icing/rolls. New `shared/swapGroups.test.ts` table (52 cases, no-regression + must-not-match). Offline over 965 cached Kroger products: ungrouped 284→189, only intended moves; all 26 unhealthy items now grouped (was 16 with none). 385 tests green. Blocker: Kroger auth 403 (`kroger_unavailable`) on every smoke run, so swapped count vs baseline not measured. Chocolate milk is its own group (no swap to plain milk); sweetened-cereal split skipped (would shrink candidate pools). Next: when Kroger auth works, rerun sugar + sodium smoke, then tick Phase 4.
 - 2026-12-18 Phase 4 retry: smoke still `kroger_unavailable`. Cause is Akamai edge "Access Denied" 403 on the token URL, from this IP; curl and Node get it too, creds fine (one curl call got 200 between blocks). Not a code issue. Phase 4 stays unticked. 385 tests green, typecheck clean. Next: rerun sugar + sodium smoke later (or other network), then tick.
+- 2026-12-18 Phase 4 done: live smoke (unhealthy, auto) no-group 16→0; swapped sugar 2→5, sodium 4→5 (MAX_SWAPS cap; 7/6 more not_selected). Table in baseline doc. Unblocked Kroger: `krogerToken` retries 403/429/5xx (2s/5s/10s) and shares one in-flight request; edge 403 is intermittent, product calls fine once a token exists. New `server/test/kroger-token.test.ts`. 389 tests green. Next: Phase 5 polish.
