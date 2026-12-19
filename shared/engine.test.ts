@@ -93,6 +93,7 @@ describe('budget across swaps', () => {
     const yog = r.itemOutcomes.find((o) => o.itemId === 'yog')!;
     expect(yog.code).toBe('not_selected');
     expect(yog.cheapestQualifying!.differenceCents).toBe(100);
+    expect(explainOutcome(yog)).toMatch(/other swaps did more within the budget\.$/);
   });
   it('budget covers both -> both chosen, combined cost reported', () => {
     const r = plan({ items, candidates, maxExtraSpendCents: 200 });
@@ -573,6 +574,7 @@ describe('Automatic budget (null = no limit)', () => {
     const left = r.itemOutcomes.find((o) => o.itemId === 'b0')!;
     expect(left.code).toBe('not_selected');
     expect(left.detail).not.toMatch(/budget/);
+    expect(explainOutcome(left)).toMatch(/at most 2 swaps and others did more\.$/);
     expect(r.itemOutcomes.some((o) => o.code === 'over_budget')).toBe(false);
   });
   it('pinned swaps with no limit: remaining stays unlimited', () => {

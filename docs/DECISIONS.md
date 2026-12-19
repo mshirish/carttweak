@@ -47,7 +47,7 @@ Minimum meaningful change per 100 g / 100 mL. A candidate must improve the prima
 - **Labels older than 2 years** (relative to `asOf`) are flagged "label may be outdated".
 
 ### Same kind of food
-A candidate must **share a specific Kroger category** with the original ("Natural & Organic", "International" and similar don't count), **and** be in the **same curated swap group** (`shared/swapGroups.ts`). There are 17 groups, matched on the description because Kroger categories are coarse ("Dairy" holds milk, yogurt, cheese and eggs). "Juice/soda" was split into `juice` and `soda`; `pasta_sauce` and `eggs` were added.
+A candidate must **share a specific Kroger category** with the original ("Natural & Organic", "International" and similar don't count), **and** be in the **same curated swap group** (`shared/swapGroups.ts`). There are 28 groups, matched on the description because Kroger categories are coarse ("Dairy" holds milk, yogurt, cheese and eggs). "Juice/soda" was split into `juice` and `soda`; `pasta_sauce` and `eggs` were added. *(2026-12-18)* 11 more for common unhealthy items: `frozen_pizza`, `ice_cream`, `flavored_milk`, `deli_meat`, `snack_cakes`, `toaster_pastry`, `buns`, `cookies`, `candy`, `cheese_snacks`, `sports_drink`. Chocolate milk is its own group, so it is never swapped to plain milk. `cheese` requires a Dairy/Deli category (Cheetos and Doritos used to match). Every pattern has a table test in `shared/swapGroups.test.ts`. Coverage before/after: `plans/swap-quality-baseline.md`.
 
 ### Cost
 - **Quantity:** replace the ORIGINAL quantity (packages × package size). `packagesNeeded = ceil(originalQty / candidateQty)`.
@@ -78,7 +78,7 @@ Every item gets one outcome code, plus candidate rejection counts. `noSwapReason
 | `below_threshold` | no candidate improves enough |
 | `secondary_worse` | every helpful candidate makes the secondary goal worse |
 | `over_budget` | qualifying swaps exist but cost too much; includes the cheapest one and its cost |
-| `not_selected` | fits the budget alone, but another set did more within the combined budget |
+| `not_selected` | qualifies, but the 5-swap limit or the combined budget left it out (the sentence says which) |
 
 ### Size conflict (`shared/model.ts` → `reconcileSize`)
 - **Any size more than 5% off** FDC `packageWeight` (same basis): keep the **Kroger size** for cost math and flag `size_conflict`. Live example: Sunbeam 22 oz vs FDC 24 oz.
@@ -99,7 +99,7 @@ Every item gets one outcome code, plus candidate rejection counts. `noSwapReason
 ### Data service (`server/`)
 - **Store rule** for `/api/locations`: a location is a store only if it has a phone, at least one department, a numeric `storeNumber`, and no spoke/forecast/shed/unused/fulfillment/warehouse/distribution in its name. Live near 45202: 6 of 10 results were fulfillment sites, all dropped.
 - **FDC lookup:** one search per UPC with all check-digit forms ORed in the query (live: 8/8 found with `totalHits: 1`), then the detail record. A match counts only if both sides normalize to the same GTIN-14. Candidates are filtered by same-kind, price and size before any FDC call.
-- **Kroger token:** cached in memory until 60 s before `expires_in`, and fetched lazily only when a live call is needed.
+- **Kroger token:** cached in memory until 60 s before `expires_in`, and fetched lazily only when a live call is needed. Concurrent callers share one in-flight request; 403/429/5xx are retried after 2 s, 5 s and 10 s (the Akamai edge in front of the token URL returns intermittent 403s).
 - **Cache** (`data/cache/`, gitignored):
 
   | Data | TTL |

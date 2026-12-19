@@ -132,7 +132,12 @@ const OUTCOME_TEXT: Record<ItemOutcome['code'], (o: ItemOutcome) => string> = {
   secondary_worse: (o) => `${name(o)}: alternatives that help would make your secondary goal worse.`,
   over_budget: (o) =>
     `${name(o)}: the cheapest good swap (${shortName(o.cheapestQualifying!.description)}) costs ${dollars(o.cheapestQualifying!.differenceCents)} more, over your budget.`,
-  not_selected: (o) => `${name(o)}: a good swap exists, but other swaps did more within the budget.`,
+  not_selected: (o) => {
+    const cap = /up to (\d+) swaps/.exec(o.detail)?.[1] ?? 'five';
+    return o.detail.includes('budget')
+      ? `${name(o)}: a good swap exists, but other swaps did more within the budget.`
+      : `${name(o)}: a good swap exists, but a trip gets at most ${cap} swaps and others did more.`;
+  },
   excluded: (o) => `${name(o)}: you rejected the swap for this item, and no other option qualifies.`,
 };
 

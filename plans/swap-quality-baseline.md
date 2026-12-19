@@ -85,5 +85,29 @@ Measured 2026-12-18, same store, unhealthy list, Automatic.
 Swapped is capped by MAX_SWAPS 5. Items with at least one qualifying swap: sugar 12/26, sodium 11/26 (swapped + not_selected).
 Candidate goal_nutrient_unknown is still the largest rejection reason (sugar 53%, sodium 46%), mostly missing FDC records (Later).
 
-## After
-_(Phase 5 fills this in.)_
+## After (Phase 5, final)
+
+Measured 2026-12-18 at commit 6e24c9f (Phase 4), same store. All three lists rerun, plus the demo list on Automatic.
+
+| outcome | unhealthy, added sugar | unhealthy, sodium | demo, fiber $2 | demo, fiber Automatic |
+|---|---|---|---|---|
+| swapped | 2 → **5** (19%) | 2 → **5** (19%) | 2 → **4** (20%) | **5** (25%) |
+| not in any group | 10 → **0** | 16 → **0** | 0 → 0 | 0 |
+| no_candidates (group, no same-kind) | 0 → 0 | 1 → 0 | 0 → 0 | 0 |
+| not_selected (5-swap cap) | 0 → 7 | 2 → 6 | 2 → 0 | 2 |
+| goal_nutrient_unknown (original) | 10 → 3 | 2 → 3 | 2 → 2 | 2 |
+| below_threshold | 2 → 6 | 1 → 9 | 7 → 7 | 7 |
+| secondary_worse | 0 → 2 | 0 → 0 | - | - |
+| size_unknown / package_dimension_mismatch | 2 / 0 → 2 / 1 | 2 / 0 → 2 / 1 | 0 / 0 | 0 / 0 |
+| over_budget | - | - | 3 → 3 | - |
+| unresolved / locked | 0 | 0 | 3 / 1 | 3 / 1 |
+
+Items with at least one qualifying swap (swapped + not_selected + over_budget): sugar 2 → **12**/26, sodium 4 → **11**/26, demo 7 → 7/20 (the demo list was already grouped).
+
+Demo $2 gained two swaps (Barilla → Kroger whole grain penne, Jif → Jif Natural) because greedy selection and perTerm 25 replace exhaustive pairs with MAX_SWAPS 2. On Automatic the three `over_budget` items (Lay's +$3.89, Nature Valley +$3.50, Stouffer's +$2.70) become eligible; one is chosen and two are `not_selected`.
+
+What remains, by size:
+1. **5-swap cap** (`not_selected` 6–7 on the unhealthy list). By design; the explanation now says "a trip gets at most 5 swaps" on Automatic instead of mentioning a budget.
+2. **Goal doesn't fit the item** (`below_threshold`: added sugar on chips, sodium on candy, fiber on milk). Not a coverage bug.
+3. **Missing FDC records**: largest candidate rejection reason everywhere (46–53%), plus Doritos, DiGiorno, Frosted Flakes, Almondmilk originals. → Later.
+4. **Multipack sizes** (Pepsi 12 pk, buns 8 ct) and count-vs-weight (Pop-Tarts). → Later.
