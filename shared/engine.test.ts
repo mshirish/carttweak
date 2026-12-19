@@ -472,6 +472,41 @@ describe('A5: excludedCandidateIds', () => {
   });
 });
 
+describe('Automatic budget (null = no limit)', () => {
+  it('a swap that is over_budget at $0 is chosen; budget reports no limit', () => {
+    const candidates = { bread: [wgBread('b1', 330, 10), wgBread('b2', 900, 12)] };
+    expect(plan({ items: [item('bread', whiteBread())], candidates, maxExtraSpendCents: 0 }).itemOutcomes[0]!.code).toBe('over_budget');
+    const r = plan({ items: [item('bread', whiteBread())], candidates, maxExtraSpendCents: null });
+    // healthiest wins regardless of price; the price difference is still reported
+    expect(r.swaps.map((s) => s.replacement.ref)).toEqual(['kroger:b2']);
+    expect(r.swaps[0]!.cost.regular.differenceCents).toBe(571);
+    expect(r.combined!.differenceCents).toBe(571);
+    expect(r.maxExtraSpendCents).toBeNull();
+    expect(r.budget).toEqual({ maxExtraSpendCents: null, pinnedCents: 0, remainingCents: null, openSlots: 2 });
+  });
+  it('equal impact: the cheaper swap wins', () => {
+    const r = plan({ items: [item('bread', whiteBread())], candidates: { bread: [wgBread('b1', 900, 10), wgBread('b2', 400, 10)] }, maxExtraSpendCents: null });
+    expect(r.swaps.map((s) => s.replacement.ref)).toEqual(['kroger:b2']);
+  });
+  it('never reports over_budget; items left out are not_selected; still at most 2 swaps', () => {
+    const many = [0, 1, 2].map((i) => item(`b${i}`, whiteBread(`w${i}`)));
+    const c = Object.fromEntries([0, 1, 2].map((i) => [`b${i}`, [wgBread(`g${i}`, 5000 + i, 10 + i)]]));
+    const r = plan({ items: many, candidates: c, maxExtraSpendCents: null });
+    expect(r.swaps.map((s) => s.itemId).sort()).toEqual(['b1', 'b2']);
+    const left = r.itemOutcomes.find((o) => o.itemId === 'b0')!;
+    expect(left.code).toBe('not_selected');
+    expect(left.detail).not.toMatch(/budget/);
+    expect(r.itemOutcomes.some((o) => o.code === 'over_budget')).toBe(false);
+  });
+  it('pinned swaps with no limit: remaining stays unlimited', () => {
+    const items = [item('bread', whiteBread()), item('b2', whiteBread('w2'))];
+    const candidates = { bread: [wgBread('b1', 2000, 12)], b2: [wgBread('b3', 3000, 6)] };
+    const r = plan({ items, candidates, maxExtraSpendCents: null, pinnedSwaps: [{ itemId: 'bread', candidateRef: 'kroger:b1' }] });
+    expect(r.swaps.map((s) => [s.itemId, !!s.pinned])).toEqual([['bread', true], ['b2', false]]);
+    expect(r.budget).toEqual({ maxExtraSpendCents: null, pinnedCents: 1671, remainingCents: null, openSlots: 1 });
+  });
+});
+
 describe('M3 A1: accepted swaps are pinned', () => {
   // three items, each with one candidate; budget $2.00
   const items = [item('bread', whiteBread()), item('yog', yogurt('y0', 300, { fiber_g: 0 })), item('b2', whiteBread('w2'))];

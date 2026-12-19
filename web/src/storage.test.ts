@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildRevisedList, migrateTrip, SCHEMA_VERSION, STORAGE_KEY, TripStore, type SavedTrip, type StorageLike } from './storage.ts';
+import { BUDGET_KEY, buildRevisedList, loadBudget, migrateTrip, saveBudget, SCHEMA_VERSION, STORAGE_KEY, TripStore, type SavedTrip, type StorageLike } from './storage.ts';
 
 const trip = (id: string, createdAt = '2026-11-22T08:00:00Z'): SavedTrip => ({
   schemaVersion: SCHEMA_VERSION,
@@ -99,5 +99,47 @@ describe('schema v2', () => {
     const back = store.get('r')!;
     expect(back.originalItems[0]!.matchMethod).toBe('barcode');
     expect(s.data[STORAGE_KEY]).not.toMatch(/image|data:image|blob:/i);
+  });
+});
+
+describe('budget setting', () => {
+  const mem = () => {
+    const m = new Map<string, string>();
+    const s: StorageLike = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) };
+    return { m, get: () => s };
+  };
+  it('defaults to Automatic (null) when nothing is saved', () => {
+    expect(loadBudget(mem().get)).toBeNull();
+    expect(loadBudget(() => null)).toBeNull();
+  });
+  it('round-trips a $ limit and Automatic', () => {
+    const st = mem();
+    saveBudget(350, st.get);
+    expect(JSON.parse(st.m.get(BUDGET_KEY)!)).toEqual({ maxExtraSpendCents: 350 });
+    expect(loadBudget(st.get)).toBe(350);
+    saveBudget(0, st.get);
+    expect(loadBudget(st.get)).toBe(0);
+    saveBudget(null, st.get);
+    expect(loadBudget(st.get)).toBeNull();
+  });
+  it('bad or blocked storage falls back to Automatic without throwing', () => {
+    const st = mem();
+    st.m.set(BUDGET_KEY, '{nope');
+    expect(loadBudget(st.get)).toBeNull();
+    st.m.set(BUDGET_KEY, JSON.stringify({ maxExtraSpendCents: -5 }));
+    expect(loadBudget(st.get)).toBeNull();
+    const boom = () => {
+      throw new Error('blocked');
+    };
+    expect(loadBudget(boom)).toBeNull();
+    expect(() => saveBudget(100, boom)).not.toThrow();
+  });
+  it('trips saved before Automatic keep their number; Automatic trips store null', () => {
+    const st = mem();
+    const store = new TripStore(st.get);
+    store.save(trip('old'));
+    store.save({ ...trip('auto', '2026-12-01T08:00:00Z'), budgetCents: null });
+    expect(store.get('old')!.budgetCents).toBe(200);
+    expect(store.get('auto')!.budgetCents).toBeNull();
   });
 });

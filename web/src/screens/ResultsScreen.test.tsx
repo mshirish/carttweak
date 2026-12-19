@@ -41,6 +41,22 @@ describe('TripTotal', () => {
     );
     expect(screen.getByTestId('trip-total').textContent).toMatch(/Trip: saves \$1\.51 · budget \$0\.00/);
   });
+  it('Automatic: a swap that costs more is never "over", and says there is no limit', () => {
+    const plan = planSwaps({
+      items: [{ id: 'bread', quantity: 1, resolved: r('w', 'Classic White Bread', 'Wonder', '20 oz', 329, ['Bakery'], { addedSugars_g: 8.8 }) }],
+      candidates: { bread: [r('s', 'White Made With Whole Grain Bread', 'Sara Lee', '20 oz', 379, ['Bakery'], { addedSugars_g: 3.5 })] },
+      primaryGoal: 'less_added_sugar',
+      lockedItemIds: [],
+      maxExtraSpendCents: null,
+      asOf: '2026-11-22',
+    });
+    const resp = { plan, branch: BRANCH } as unknown as PlanResponse;
+    render(<TripTotal resp={resp} budgetCents={null} acceptedCount={0} onSave={() => {}} />);
+    const total = screen.getByTestId('trip-total');
+    expect(total.className).not.toMatch(/over/);
+    expect(total.textContent).toMatch(/Trip: \$0\.50 more · budget no limit/);
+    expect(screen.getByTestId('budget-sentence').textContent).toBe('These swaps add $0.50 to the trip (no spend limit set).');
+  });
 });
 
 describe('P3 projected haul score', () => {

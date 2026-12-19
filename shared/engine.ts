@@ -103,8 +103,11 @@ export interface PlanInput {
   primaryGoal: Goal;
   secondaryGoal?: Goal | null;
   lockedItemIds: string[];
-  /** max combined extra spend in cents; 0 allowed; savings (negative) always allowed */
-  maxExtraSpendCents: number;
+  /**
+   * max combined extra spend in cents; 0 allowed; savings (negative) always allowed.
+   * null = Automatic: no limit (equal-impact sets still prefer the cheaper one).
+   */
+  maxExtraSpendCents: number | null;
   /** ISO date used to flag outdated labels (keeps the engine deterministic) */
   asOf: string;
   maxSwaps?: number;
@@ -275,11 +278,12 @@ export interface ItemOutcome {
 }
 
 export interface BudgetUse {
-  maxExtraSpendCents: number;
+  /** null = Automatic (no limit) */
+  maxExtraSpendCents: number | null;
   /** combined regular difference of pinned (accepted) swaps */
   pinnedCents: number;
-  /** budget left for the open slots */
-  remainingCents: number;
+  /** budget left for the open slots; null when there is no limit */
+  remainingCents: number | null;
   openSlots: number;
 }
 
@@ -289,7 +293,8 @@ export interface PlanResult {
   pinnedDropped: Array<{ itemId: string; candidateRef: string; reason: string }>;
   primaryGoal: Goal;
   secondaryGoal: Goal | null;
-  maxExtraSpendCents: number;
+  /** null = Automatic (no limit) */
+  maxExtraSpendCents: number | null;
   swaps: SwapOption[];
   combined: {
     differenceCents: number;
@@ -791,13 +796,13 @@ export function planSwaps(input: PlanInput): PlanResult {
   }
   const pinnedItems = new Set(pinned.map((x) => x.itemId));
   const pinnedCents = pinned.reduce((s, o) => s + o.cost.regular.differenceCents, 0);
-  const remainingCents = input.maxExtraSpendCents - pinnedCents;
+  const remainingCents = input.maxExtraSpendCents == null ? null : input.maxExtraSpendCents - pinnedCents;
   const openSlots = maxSwaps - pinned.length;
   const swaps = [
     ...pinned,
     ...chooseBestSet(
       allOptions.filter((o) => !pinnedItems.has(o.itemId)),
-      remainingCents,
+      remainingCents ?? Infinity,
       openSlots,
     ),
   ];
@@ -817,7 +822,7 @@ export function planSwaps(input: PlanInput): PlanResult {
       tripImpact: cheapest.goal.tripImpact,
       group: cheapest.group,
     };
-    if (cheapest.cost.regular.differenceCents > remainingCents) {
+    if (remainingCents != null && cheapest.cost.regular.differenceCents > remainingCents) {
       outcomes.set(itemId, {
         ...o,
         code: 'over_budget',
@@ -828,7 +833,10 @@ export function planSwaps(input: PlanInput): PlanResult {
       outcomes.set(itemId, {
         ...o,
         code: 'not_selected',
-        detail: `fits the budget alone, but a better set of up to ${input.maxSwaps ?? MAX_SWAPS} swaps within the combined budget was chosen`,
+        detail:
+          remainingCents == null
+            ? `a better set of up to ${input.maxSwaps ?? MAX_SWAPS} swaps was chosen`
+            : `fits the budget alone, but a better set of up to ${input.maxSwaps ?? MAX_SWAPS} swaps within the combined budget was chosen`,
         cheapestQualifying: cq,
       });
     }

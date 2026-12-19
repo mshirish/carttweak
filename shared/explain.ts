@@ -27,6 +27,11 @@ export function dollars(cents: number): string {
   return `${sign}$${(Math.abs(cents) / 100).toFixed(2)}`;
 }
 
+/** Budget for display: "$2.00", or "no limit" when Automatic (null). */
+export function budgetLabel(cents: number | null | undefined): string {
+  return cents == null ? 'no limit' : dollars(cents);
+}
+
 /** Display names: drop trademark symbols, collapse whitespace. */
 export function shortName(description: string): string {
   return description.replace(/[®™©]/g, '').replace(/\s+/g, ' ').trim();
@@ -139,7 +144,7 @@ export function explainOutcome(o: ItemOutcome): string {
 export function explainPlan(r: PlanResult): string[] {
   const lines = r.swaps.map(explainSwap);
   if (r.combined && r.swaps.length > 1) {
-    lines.push(`Together: ${costPhrase(r.combined.differenceCents).replace(/^for |^and /, '')} (regular price), budget ${dollars(r.maxExtraSpendCents)}.`);
+    lines.push(`Together: ${costPhrase(r.combined.differenceCents).replace(/^for |^and /, '')} (regular price), budget ${budgetLabel(r.maxExtraSpendCents)}.`);
   }
   if (!r.swaps.length) lines.push('No swap fits your goals and budget:');
   for (const o of r.itemOutcomes) if (o.code !== 'swapped') lines.push(explainOutcome(o));

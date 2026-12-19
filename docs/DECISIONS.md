@@ -54,6 +54,7 @@ A candidate must **share a specific Kroger category** with the original ("Natura
 - **Headline number:** `packagesNeeded × candidate regular − packages × original regular`, in integer cents.
 - **Promo line:** shown only when either product has a promo, labelled "with current promo (may require loyalty card)". Each product uses its promo price if it has one, otherwise its regular price.
 - **Budget:** `maxExtraSpendCents` is the limit for the **combined** difference of the chosen set. A negative difference (savings) always fits, including at a $0 budget.
+- **Automatic (no limit):** `budget: { maxExtraSpendCents: null }`. It is the default for new visitors, and the setting (Automatic or a $ amount) is saved in localStorage (`carttweak.budget`). With no limit, `over_budget` never fires; when two sets have equal trip impact, the cheaper one still wins, and the price difference is always shown. Saved trips from before this option keep their number. A missing budget is still a 400.
 
 ### Ranking
 - **Trip impact** = improvement per 100 × quantity of the original actually bought (g or mL) ÷ 100, in the nutrient's unit. Per-100 values are what the shopper sees; ranking uses trip impact.

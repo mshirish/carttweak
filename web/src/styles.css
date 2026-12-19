@@ -160,6 +160,8 @@ ul.plain { list-style: none; margin: 8px 0 0; padding: 0; }
 .budget { display: grid; grid-template-columns: 1fr 120px; gap: 12px; align-items: center; }
 .budget input[type='range'] { width: 100%; accent-color: var(--accent); height: var(--tap); }
 .budget-value { font-size: 34px; font-weight: 900; }
+.budget-auto { display: flex; gap: 8px; align-items: center; font-weight: 700; min-height: var(--tap); cursor: pointer; }
+.budget input:disabled { opacity: 0.4; }
 
 /* ---------- progress ---------- */
 .progress { padding: 18px; }

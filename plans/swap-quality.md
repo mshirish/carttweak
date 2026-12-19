@@ -22,7 +22,7 @@ Many unhealthy receipt items get no swap. The suspected cause was price, but exp
 - Files: `CLAUDE.md`, `plans/swap-quality.md`.
 - Done when: test + typecheck pass on clean master.
 
-### [ ] Phase 1 — "Automatic" price setting
+### [x] Phase 1 — "Automatic" price setting
 - Engine: `PlanInput.maxExtraSpendCents: number | null` (`shared/engine.ts:107`). Pass `Infinity` to `chooseBestSet` when it is null, and add a cost tiebreak in `better()`. When the budget is null, `over_budget` never fires.
 - Server: `server/src/service.ts:312` accepts `null` and still rejects negatives and non-integers.
 - Web: Automatic toggle in `web/src/components/BudgetControl.tsx` (slider disabled when it is on). `App.tsx:84` state is `number | null`, defaults to null and is loaded from and saved to localStorage, next to the helpers in `web/src/storage.ts`. Request at `App.tsx:296`.
@@ -64,7 +64,7 @@ Many unhealthy receipt items get no swap. The suspected cause was price, but exp
 - New regex groups can mis-match items. Table tests guard against this.
 
 ## Unresolved questions
-- Tiebreak: exact impact equality, or within ±x%?
+- Tiebreak: exact impact equality, or within ±x%? (Phase 1 kept existing exact/EPS tiebreak in `better()`)
 - Show the total extra cost when Automatic is on? (assumed yes)
 - Will the user supply real failing items to add to the unhealthy list?
 
@@ -72,3 +72,4 @@ Many unhealthy receipt items get no swap. The suspected cause was price, but exp
 
 ## Progress log
 - 2026-12-18 Phase 0: CLAUDE.md commands/stack filled; checkboxes + log added to plan. Baseline green: 300 tests, typecheck clean. Next: Phase 1 Automatic price.
+- 2026-12-18 Phase 1: `maxExtraSpendCents: number|null` end to end (engine Infinity + no over_budget, server accepts null, missing budget still 400). BudgetControl "Automatic (no limit)" toggle restores last $ limit; App loads/saves `carttweak.budget` (default null). `budgetLabel()` → "no limit" in sentences, TripTotal, saved trips. Tiebreak: existing exact-impact → cheaper in `better()`. 315 tests green. Live check: Automatic default, survives reload, $9.79 bread swap shown, not over. Gotcha: dev ports already held by another running dev server. Next: Phase 2 measure.

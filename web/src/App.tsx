@@ -15,7 +15,7 @@ import { HomeScreen, LoginScreen } from './screens/HomeScreens.tsx';
 import { OverviewScreen, type HaulRow } from './screens/OverviewScreen.tsx';
 import { profileStore, type Profile } from './profiles.ts';
 import { coverageLine, haulScore, nonFoodGuess, produceGuess } from '@carttweak/shared';
-import { buildRevisedList, newId, tripStore, type SavedItem, type SavedTrip } from './storage.ts';
+import { buildRevisedList, loadBudget, newId, saveBudget, tripStore, type SavedItem, type SavedTrip } from './storage.ts';
 import type { Branch, Goals, PlanProgress, PlanResponse, Row, SwapOption } from './types.ts';
 
 function useRoute(): Route {
@@ -81,7 +81,12 @@ export default function App() {
   const [listError, setListError] = useState<string | null>(null);
   const [rows, setRowsState] = useState<Row[]>([]);
   const [goals, setGoals] = useState<Goals>({ primary: null, secondary: null });
-  const [budgetCents, setBudget] = useState(200);
+  // null = Automatic (no spend limit); saved across visits
+  const [budgetCents, setBudgetState] = useState<number | null>(() => loadBudget());
+  const setBudget = useCallback((c: number | null) => {
+    setBudgetState(c);
+    saveBudget(c);
+  }, []);
   const [resp, setResp] = useState<PlanResponse | null>(null);
   const [progress, setProgress] = useState<PlanProgress | null>(null);
   const [planError, setPlanError] = useState<string | null>(null);

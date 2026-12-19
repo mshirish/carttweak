@@ -3,7 +3,7 @@
  */
 import type { ItemOutcome, PlanResult, SwapOption } from './engine.ts';
 import type { Size } from './model.ts';
-import { dollars, shortName } from './explain.ts';
+import { budgetLabel, dollars, shortName } from './explain.ts';
 
 const G_PER_OZ = 28.349523125;
 const ML_PER_FL_OZ = 29.5735295625;
@@ -118,7 +118,8 @@ function swapName(s: SwapOption, useGroup: boolean): string {
  */
 export function budgetSentence(r: PlanResult): string | null {
   if (!r.swaps.length) return null;
-  const budget = dollars(r.maxExtraSpendCents);
+  const auto = r.maxExtraSpendCents == null;
+  const budget = budgetLabel(r.maxExtraSpendCents);
   const total = r.swaps.reduce((s, o) => s + o.cost.regular.differenceCents, 0);
   const savers = r.swaps.filter((s) => s.cost.regular.differenceCents < 0);
   const costs = r.swaps.filter((s) => s.cost.regular.differenceCents > 0);
@@ -127,12 +128,16 @@ export function budgetSentence(r: PlanResult): string | null {
     const c = costs[0]!;
     const saved = -sv.cost.regular.differenceCents;
     const cost = c.cost.regular.differenceCents;
-    const head = `Your ${budget} budget covers the whole trip: the ${swapName(sv, false)} swap saves ${dollars(saved)}`;
+    const head = auto
+      ? `Across the whole trip, the ${swapName(sv, false)} swap saves ${dollars(saved)}`
+      : `Your ${budget} budget covers the whole trip: the ${swapName(sv, false)} swap saves ${dollars(saved)}`;
     if (saved >= cost) return `${head}, which pays for the ${dollars(cost)} ${swapName(c, true)} swap.`;
-    return `${head}, which covers part of the ${dollars(cost)} ${swapName(c, true)} swap; together they add ${dollars(total)}, within your budget.`;
+    return `${head}, which covers part of the ${dollars(cost)} ${swapName(c, true)} swap; together they add ${dollars(total)}${auto ? ' (no spend limit set)' : ', within your budget'}.`;
   }
   if (costs.length) {
-    return `These swaps add ${dollars(total)} to the trip, within your ${budget} budget for the whole trip.`;
+    return auto
+      ? `These swaps add ${dollars(total)} to the trip (no spend limit set).`
+      : `These swaps add ${dollars(total)} to the trip, within your ${budget} budget for the whole trip.`;
   }
   if (savers.length) return `These swaps save ${dollars(-total)} on the trip.`;
   return 'These swaps cost the same as what you buy now.';

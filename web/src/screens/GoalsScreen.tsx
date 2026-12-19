@@ -19,8 +19,8 @@ export function GoalsScreen({
 }: {
   goals: Goals;
   setGoals: (g: Goals) => void;
-  budgetCents: number;
-  setBudget: (c: number) => void;
+  budgetCents: number | null;
+  setBudget: (c: number | null) => void;
   onPlan: () => void;
   itemCount: number;
 }) {

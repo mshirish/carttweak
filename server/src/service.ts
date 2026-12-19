@@ -309,8 +309,12 @@ export function createService(cfg: ServiceConfig) {
     if (secondary != null && (!GOAL_VALUES.includes(secondary) || secondary === primary)) {
       throw new ServiceError(400, 'bad_goal', 'goals.secondary must be a different valid goal');
     }
-    const budget = Number(body?.budget?.maxExtraSpendCents ?? body?.budget);
-    if (!Number.isInteger(budget) || budget < 0) throw new ServiceError(400, 'bad_budget', 'budget.maxExtraSpendCents must be a non-negative integer (cents)');
+    // null = Automatic (no limit); otherwise a non-negative whole number of cents
+    const rawBudget = body?.budget !== null && typeof body?.budget === 'object' ? body.budget.maxExtraSpendCents : body?.budget;
+    const budget: number | null = rawBudget === null ? null : Number(rawBudget);
+    if (budget !== null && (!Number.isInteger(budget) || budget < 0)) {
+      throw new ServiceError(400, 'bad_budget', 'budget.maxExtraSpendCents must be null (no limit) or a non-negative integer (cents)');
+    }
     const locks: string[] = Array.isArray(body?.locks) ? body.locks.map(String) : [];
     const excluded: string[] = Array.isArray(body?.excludedCandidateIds) ? body.excludedCandidateIds.map(String) : [];
     if (excluded.length > 200) throw new ServiceError(400, 'bad_excluded', 'at most 200 excludedCandidateIds');
