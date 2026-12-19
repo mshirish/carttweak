@@ -31,7 +31,7 @@ Many unhealthy receipt items get no swap. The suspected cause was price, but exp
 - Tests: extend `shared/engine.test.ts`, `server/test/app.test.ts`, `BudgetControl.test.tsx`, `ResultsScreen.test.tsx`, `storage.test.ts` and `display.test.ts`.
 - Done when: tests and typecheck pass. In `npm run dev`, Automatic is the default, survives a reload, and an expensive swap that was `over_budget` at $0 now appears.
 
-### [ ] Phase 2 — Measure why swaps fail
+### [x] Phase 2 — Measure why swaps fail
 - Add `docs/unhealthy-list.txt`, about 25 typical unhealthy items (candy, cookies, ice cream, chips, soda, frozen pizza, deli meat, sweetened cereal, chocolate milk, buns, cheese crackers…), in the same format as the demo list.
 - `scripts/smoke-plan.ts`: add `--list <file>` and `--budget auto|<cents>` flags. Print a summary that counts outcome codes, counts candidate rejection reasons, and lists items with no group. The script already prints the raw counts.
 - Record the baseline in `plans/swap-quality-baseline.md`.
@@ -66,10 +66,13 @@ Many unhealthy receipt items get no swap. The suspected cause was price, but exp
 ## Unresolved questions
 - Tiebreak: exact impact equality, or within ±x%? (Phase 1 kept existing exact/EPS tiebreak in `better()`)
 - Show the total extra cost when Automatic is on? (assumed yes)
-- Will the user supply real failing items to add to the unhealthy list?
+- Will the user supply real failing items to add to the unhealthy list? (Phase 2 used a made-up 26-item list; real items can be appended any time)
 
 ## Later
+- Multipack size check: Kroger total size vs FDC per-unit packageWeight (Pepsi 12 pk, buns 8 ct) fails the 5% check → compare per unit (baseline cause 4).
+- Missing FDC records on candidates are the largest rejection reason for every goal (47–73%); look into a fallback after this plan.
 
 ## Progress log
 - 2026-12-18 Phase 0: CLAUDE.md commands/stack filled; checkboxes + log added to plan. Baseline green: 300 tests, typecheck clean. Next: Phase 1 Automatic price.
 - 2026-12-18 Phase 1: `maxExtraSpendCents: number|null` end to end (engine Infinity + no over_budget, server accepts null, missing budget still 400). BudgetControl "Automatic (no limit)" toggle restores last $ limit; App loads/saves `carttweak.budget` (default null). `budgetLabel()` → "no limit" in sentences, TripTotal, saved trips. Tiebreak: existing exact-impact → cheaper in `better()`. 315 tests green. Live check: Automatic default, survives reload, $9.79 bread swap shown, not over. Gotcha: dev ports already held by another running dev server. Next: Phase 2 measure.
+- 2026-12-18 Phase 2: `docs/unhealthy-list.txt` (26 items, names checked against Kroger, all resolve). `smoke:plan` gains `--list/--budget auto|cents/--goal/--secondary` and a coverage summary (`scripts/lib/smoke-summary.ts`, tested). Baseline in `plans/swap-quality-baseline.md`: unhealthy list 2/26 swapped for both sugar and sodium. Top causes: 16/26 not in any group, added sugar missing (8 originals, 73% of rejections), MAX_SWAPS. Gotcha: in the sugar run, no-group items fail goal_nutrient_unknown first, so group coverage comes from the sodium run; dev server on :8787 was already running (smoke reuses it). 322 tests green. Next: Phase 3.

@@ -1,0 +1,54 @@
+# Swap coverage baseline (plans/swap-quality.md, Phase 2)
+
+Measured 2026-12-18 at commit 04bb614 (Phase 1). Live Kroger + FDC, Kroger On the Rhine (01400513).
+MAX_SWAPS 2, perTerm 10, no sugar fallback. Rerun with:
+
+```
+npm run smoke:plan -- --list docs/unhealthy-list.txt --budget auto --goal less_added_sugar
+npm run smoke:plan -- --list docs/unhealthy-list.txt --budget auto --goal less_sodium
+npm run smoke:plan                      # demo list, more_fiber, $2.00
+```
+
+## Results
+
+All 26 unhealthy items resolve (names checked against Kroger), so these numbers measure swap coverage only.
+
+| outcome | unhealthy, added sugar | unhealthy, sodium | demo, fiber $2 |
+|---|---|---|---|
+| swapped | 2 (8%) | 2 (8%) | 2 (10%) |
+| no_candidates: not in any group | 10 | 16 | 0 |
+| no_candidates: group, no same-kind found | 0 | 1 | 0 |
+| goal_nutrient_unknown (original) | 10 | 2 | 2 |
+| below_threshold | 2 | 1 | 7 |
+| size_unknown (original) | 2 | 2 | 0 |
+| not_selected | 0 | 2 | 2 |
+| over_budget | - | - | 3 |
+| unresolved / locked | 0 | 0 | 3 / 1 |
+| **items** | 26 | 26 | 20 |
+
+Candidate rejection reasons (same-kind candidates only):
+
+| reason | added sugar | sodium | demo |
+|---|---|---|---|
+| goal_nutrient_unknown | 55 (73%) | 39 (50%) | 110 (47%) |
+| below_threshold | 17 (23%) | 27 (35%) | 77 (33%) |
+| basis_mismatch | 0 | 7 (9%) | 28 (12%) |
+| size_unknown | 3 (4%) | 3 (4%) | 5 (2%) |
+| secondary_worse | 0 | 2 (3%) | 8 (3%) |
+| package_dimension_mismatch | 0 | 0 | 6 (3%) |
+
+Swaps chosen: sugar Mountain Dew Code Red → Bubly Lime, Cap'n Crunch → Kroger Shredded Wheat; sodium Cheez-It → Wheat Thins Hint of Salt, Cap'n Crunch → Bob's Red Mill Oat Bran hot cereal; demo Wonder bread → Aunt Millie's whole grain, RITZ → whole grain saltines.
+
+## Top causes, ranked
+
+1. **Not in any curated swap group.** 16 of 26 unhealthy items (sodium run; the sugar run shows only 10 because 6 fail the label check first). Affected: candy (Snickers, Reese's, Skittles), cookies (Oreo, Chips Ahoy), ice cream (Breyers, Ben & Jerry's), Gatorade, Totino's pizza, deli meat (bologna, ham), **Froot Loops** (Cap'n Crunch does match: check the cereal pattern), Nesquik chocolate milk, Pop-Tarts, snack cakes (Swiss Rolls, Twinkies). → Phase 4.
+2. **Added sugar missing from the label.** 8 originals (Snickers, Chips Ahoy, Cheetos, Gatorade, bologna, ham, Nesquik, ramen) plus 55 candidates, which is 73% of the added-sugar rejections. → Phase 3 total-sugar fallback.
+3. **Goal nutrient unknown on candidates** (any goal) is the largest rejection reason in every run (47–73%). The fallback only helps added sugar. For fiber and sodium the cause is missing FDC records. Not tackled in this plan.
+4. **Multipack size versus FDC per-unit packageWeight.** Pepsi 12 pk (4258 mL vs 355 mL) and Kroger buns 8 ct (2722 g vs 340 g) fail the 5% size check. → Later.
+5. **The swap limit.** `not_selected` 2 (sodium) + 2 (demo): qualifying swaps are dropped because of MAX_SWAPS 2. → Phase 3 (MAX_SWAPS 5).
+6. **No FDC record for the original.** Doritos and DiGiorno. Not in scope.
+
+Goal fit: `below_threshold` mostly means the goal doesn't suit the item (added sugar on chips and crackers, fiber on milk or soda). That is not a coverage bug.
+
+## After
+_(Phase 5 fills this in.)_

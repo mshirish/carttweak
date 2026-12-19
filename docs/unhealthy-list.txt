@@ -1,0 +1,38 @@
+# CartTweak unhealthy list - 26 items
+# SAMPLE: made-up typical "unhealthy" cart for measuring swap coverage (plans/swap-quality.md Phase 2).
+# Not a real receipt or purchase history.
+# Demo branch: Kroger On the Rhine (locationId 01400513), unless DEMO_LOCATION_ID says otherwise.
+# Names follow the product name Kroger lists at the demo branch (checked 2026-12-18), so
+# results measure swap coverage, not name resolution. Kroger shows no size for the buns.
+#
+# Run: npm run smoke:plan -- --list docs/unhealthy-list.txt --budget auto --goal less_added_sugar
+#
+# Format: qty | item as a shopper would type it | tags | why it's on the list
+# Tags: same as docs/demo-list.txt ([exact] [vague] [lock] [store] [nobar])
+
+1 | Snickers Chocolate Candy Bar Share Size 3.29 oz               | [exact] | candy; added sugar
+1 | Reese's Peanut Butter Cups 1.5 oz                             | [exact] | candy; added sugar
+1 | Skittles Original Candy 2.17 oz                               | [exact] | candy; added sugar, no fiber
+1 | OREO Chocolate Sandwich Cookies Family Size 18.12 oz          | [exact] | cookies; added sugar
+1 | Chips Ahoy! Original Chocolate Chip Cookies 13 oz             | [exact] | cookies; added sugar
+1 | Breyers Natural Vanilla Ice Cream 48 oz                       | [exact] | ice cream; added sugar, mL vs g basis
+1 | Ben & Jerry's Chocolate Fudge Brownie Pint 16 oz              | [exact] | ice cream; added sugar
+1 | Doritos Nacho Cheese Tortilla Chips 9.25 oz                   | [exact] | chips; sodium
+1 | Cheetos Crunchy Cheese Snacks 8.5 oz                          | [exact] | cheese puffs; sodium
+1 | Pringles Crisps Original 5.2 oz                               | [exact] | chips; sodium
+1 | Pepsi Cola Soda 12 pk / 12 fl oz                              | [exact] | soda; added sugar, multipack
+1 | Mountain Dew Soda 2 L                                         | [exact] | soda; added sugar, mL basis
+1 | Gatorade Fruit Punch Sports Drink 28 fl oz                    | [exact] | sports drink; added sugar
+1 | DiGiorno Rising Crust Pepperoni Frozen Pizza 27.5 oz          | [exact] | frozen pizza; sodium
+1 | Totino's Party Pizza Pepperoni Thin Crust Frozen Pizza 10.2 oz | [exact] | frozen pizza; sodium
+1 | Oscar Mayer Bologna 16 oz                                     | [exact] | deli meat; sodium
+1 | Hillshire Farm Ultra Thin Sliced Honey Ham Sandwich Meat 9 oz | [exact] | deli meat; sodium, added sugar
+1 | Kellogg's Froot Loops Original 13.2 oz                        | [exact] | sweetened cereal; added sugar
+1 | Cap'n Crunch Original Breakfast Cereal 12.6 oz                | [exact] | sweetened cereal; added sugar
+1 | Nesquik Chocolate Low Fat Milk 14 fl oz                       | [exact] | chocolate milk; added sugar, excluded from milk group?
+1 | Kroger White Hamburger Buns                                   | [exact] [store] | buns; excluded from bread group?
+1 | Cheez-It Original Cheese Crackers 21 oz                       | [exact] | cheese crackers; sodium, excluded from crackers?
+1 | Pop-Tarts Frosted Strawberry Toaster Pastries 8 ct            | [exact] | toaster pastry; added sugar
+1 | Little Debbie Swiss Rolls Snack Cakes Twin Pack 3.4 oz        | [exact] | snack cakes; added sugar
+1 | Hostess Twinkies 10 ct                                        | [exact] | snack cakes; added sugar
+1 | Maruchan Ramen Noodle Soup Chicken 3 oz                       | [exact] | instant noodles; sodium
