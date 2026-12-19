@@ -5,7 +5,8 @@
  * Group membership is decided by the product description (Kroger categories
  * are too coarse: "Dairy" holds milk, yogurt, cheese and eggs).
  * Order matters: the first matching group wins (plant milk before milk,
- * pasta sauce before pasta, frozen meals before pasta/cheese).
+ * pasta sauce before pasta, frozen meals before pasta/cheese, flavored milk
+ * before milk, snack cakes before buns, candy/cookies/cheese snacks before crackers/chips).
  */
 import type { Product } from './model.ts';
 
@@ -33,12 +34,40 @@ export const SWAP_GROUPS: SwapGroup[] = [
     searchTerms: ['frozen meal', 'healthy frozen meal', 'high protein frozen meal'],
   },
   {
+    id: 'frozen_pizza',
+    label: 'frozen pizza',
+    krogerCategories: ['Frozen'],
+    include: /\bpizza\b/i,
+    exclude: /\b(sauce|rolls?|bites|mac|dough|kit|crust mix|snacks?)\b/i,
+    categoryRequired: /^frozen$/i,
+    searchTerms: ['thin crust veggie frozen pizza', 'cauliflower crust pizza', 'lower sodium frozen pizza'],
+  },
+  {
+    id: 'ice_cream',
+    label: 'ice cream',
+    krogerCategories: ['Frozen'],
+    // Ben & Jerry's pints are named without "ice cream" (seen live 2026-12-18)
+    include: /\b(ice cream|frozen dessert|gelato|frozen yogurt|sherbet|ben & jerry'?s|halo top)\b/i,
+    exclude: /\b(sandwich(es)?|bars?|cones?|cakes?|mix|toppings?|novelty)\b/i,
+    categoryRequired: /^frozen$/i,
+    searchTerms: ['light ice cream', 'no sugar added ice cream', 'low calorie ice cream pint'],
+  },
+  {
     id: 'plant_milk',
     label: 'plant milk',
     krogerCategories: ['Dairy', 'Natural & Organic'],
     include: /\b(almond ?milk|oat ?milk|soy ?milk|cashew ?milk|coconut ?milk|rice ?milk|pea ?milk|plant based milk)\b/i,
     exclude: /\b(creamer|yogurt|cheese|ice cream|canned)\b/i,
     searchTerms: ['unsweetened almond milk', 'oat milk', 'soy milk'],
+  },
+  {
+    id: 'flavored_milk',
+    label: 'flavored milk',
+    krogerCategories: ['Dairy'],
+    include: /\b((chocolate|strawberry)\b.*\bmilk|nesquik)\b/i,
+    exclude: /\b(almond|oat|soy|cashew|coconut|rice|plant|creamer|yogurt|cheese|powder|syrup|candy)\b/i,
+    categoryRequired: /dairy/i,
+    searchTerms: ['reduced sugar chocolate milk', 'ultra filtered chocolate milk', 'low fat chocolate milk'],
   },
   {
     id: 'milk',
@@ -61,7 +90,9 @@ export const SWAP_GROUPS: SwapGroup[] = [
     label: 'cheese',
     krogerCategories: ['Dairy', 'Deli'],
     include: /\bcheese\b/i,
-    exclude: /\b(mac(aroni)?|cracker|crackers|cheesecake|pizza|cream cheese frosting|puffs|curls|dip|sauce|its|nips|goldfish)\b/i,
+    exclude: /\b(mac(aroni)?|cracker|crackers|cheesecake|pizza|cream cheese frosting|icing|rolls?|puffs|curls|dip|sauce|its|nips|goldfish)\b/i,
+    // Cheetos / Doritos ("Nacho Cheese") sit in Snacks and must not land here
+    categoryRequired: /dairy|deli/i,
     searchTerms: ['reduced fat cheese slices', 'swiss cheese slices', 'part skim mozzarella'],
   },
   {
@@ -71,6 +102,40 @@ export const SWAP_GROUPS: SwapGroup[] = [
     include: /\beggs?\b/i,
     exclude: /\b(noodles?|nog|roll|rolls|salad|bites)\b/i,
     searchTerms: ['large eggs', 'egg whites'],
+  },
+  {
+    id: 'deli_meat',
+    label: 'deli / lunch meat',
+    krogerCategories: ['Meat & Seafood', 'Deli'],
+    include: /\b(bologna|ham|turkey breast|salami|pastrami|roast beef|lunch ?meat|sandwich meat|deli meat|cold cuts?)\b/i,
+    exclude: /\b(cheese|swiss|croissants?|combo|small plates|stuffed|pizza|ground|hocks?|steaks?|soup|spiral|whole|bone)\b/i,
+    categoryRequired: /meat|deli/i,
+    searchTerms: ['low sodium deli turkey', 'lower sodium ham lunch meat', 'oven roasted turkey breast lunch meat'],
+  },
+  {
+    id: 'snack_cakes',
+    label: 'snack cakes',
+    krogerCategories: ['Snacks', 'Bakery', 'Breakfast'],
+    include: /\b(snack cakes?|swiss (cake )?rolls?|cake rolls?|twinkies|zebra cakes?|honey buns?|cupcakes|creme pies?|cakesters|donuts?|brownies)\b/i,
+    exclude: /\b(mix|ice cream|cereal|frosting|protein)\b/i,
+    categoryRequired: /snacks|bakery|breakfast/i,
+    searchTerms: ['reduced sugar snack cakes', 'light snack cakes', 'mini snack cakes'],
+  },
+  {
+    id: 'toaster_pastry',
+    label: 'toaster pastries',
+    krogerCategories: ['Breakfast'],
+    include: /\b(toaster pastr(y|ies)|pop-?tarts?|toaster strudel)\b/i,
+    searchTerms: ['whole grain toaster pastries', 'reduced sugar toaster pastries', 'organic toaster pastries'],
+  },
+  {
+    id: 'buns',
+    label: 'buns / rolls',
+    krogerCategories: ['Bakery'],
+    include: /\b(buns?|rolls?)\b/i,
+    exclude: /\b(cinnamon|sweet|sushi|egg rolls?|spring rolls?|pizza|cake|crescent|honey buns?)\b/i,
+    categoryRequired: /bakery/i,
+    searchTerms: ['100% whole wheat hamburger buns', 'whole grain hot dog buns', 'whole wheat dinner rolls'],
   },
   {
     id: 'bread',
@@ -84,7 +149,8 @@ export const SWAP_GROUPS: SwapGroup[] = [
     id: 'cereal',
     label: 'cereal',
     krogerCategories: ['Breakfast'],
-    include: /\b(cereal|granola(?! bars?)|flakes|cheerios|bran|muesli|oats cereal)\b/i,
+    // brand cereals named without "cereal" ("Kellogg's Froot Loops Original 13.2oz", seen live 2026-12-18)
+    include: /\b(cereal|granola(?! bars?)|flakes|cheerios|bran|muesli|oats cereal|froot loops|apple jacks|lucky charms|cocoa puffs|trix|kix|chex|rice krispies|fruity pebbles|cocoa pebbles|cinnamon toast crunch|cap['’]?n crunch|golden grahams|corn pops|honey smacks)\b/i,
     exclude: /\b(bars?|cups?|oatmeal|milk)\b/i,
     searchTerms: ['high fiber cereal', 'bran flakes cereal', 'shredded wheat cereal'],
   },
@@ -105,6 +171,32 @@ export const SWAP_GROUPS: SwapGroup[] = [
     include: /\b(spaghetti|penne|rotini|linguine|fettuccine|elbows?|macaroni|rigatoni|farfalle|angel hair|pasta)\b/i,
     exclude: /\b(sauce|salad|dinner|meal|frozen|cheese|kit|sides?|ready)\b/i,
     searchTerms: ['whole grain spaghetti', 'protein pasta', 'chickpea pasta'],
+  },
+  {
+    id: 'cookies',
+    label: 'cookies',
+    krogerCategories: ['Snacks'],
+    include: /\b(cookies?|oreo|chips ahoy|wafers?)\b/i,
+    exclude: /\b(cookies (and|&) cream|cookie dough|bars?|ice cream|cereal|cakesters|cakes|crumbs?|mix|protein)\b/i,
+    categoryRequired: /snacks|bakery/i,
+    searchTerms: ['reduced sugar cookies', 'oatmeal cookies', 'whole grain cookies'],
+  },
+  {
+    id: 'candy',
+    label: 'candy / chocolate',
+    krogerCategories: ['Candy'],
+    include: /\b(candy|chocolate|gummy|gummies|caramels?|peanut butter cups|licorice|lollipops?|skittles|snickers|twix|kit kat|m&m'?s)\b/i,
+    exclude: /\b(countdown|advent|gift|holiday)\b/i,
+    categoryRequired: /candy/i,
+    searchTerms: ['zero sugar chocolate', 'sugar free candy', 'reduced sugar candy'],
+  },
+  {
+    id: 'cheese_snacks',
+    label: 'cheese puffs',
+    krogerCategories: ['Snacks'],
+    include: /\b(cheetos|cheese puffs|cheese curls|cheese balls|cheese flavored snacks|cheese snacks)\b/i,
+    categoryRequired: /snacks/i,
+    searchTerms: ['baked cheese puffs', 'baked cheetos', 'white cheddar puffs'],
   },
   {
     id: 'crackers',
@@ -145,6 +237,14 @@ export const SWAP_GROUPS: SwapGroup[] = [
     include: /\bsoup\b/i,
     exclude: /\b(mix|bowls? only|spoon)\b/i,
     searchTerms: ['low sodium soup', 'reduced sodium chicken noodle soup', 'heart healthy soup'],
+  },
+  {
+    id: 'sports_drink',
+    label: 'sports drinks',
+    krogerCategories: ['Beverages'],
+    include: /\b(sports drinks?|gatorade|powerade|bodyarmor|electrolyte drinks?)\b/i,
+    exclude: /\b(powder|mix|chews)\b/i,
+    searchTerms: ['gatorade zero', 'zero sugar sports drink', 'lower sugar sports drink'],
   },
   {
     id: 'soda',
